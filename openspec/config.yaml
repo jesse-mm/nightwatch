@@ -14,6 +14,15 @@ context: |
   directly on main.
 
 rules:
+  proposal:
+    - Write short, clear sentences with proper punctuation.
+    - Break distinct points into separate paragraphs; avoid walls of text.
+
+  design:
+    - Number every decision consistently as D1, D2, D3, ...
+    - Write short, clear sentences with proper punctuation; break distinct points into separate paragraphs instead of walls of text.
+    - Put "Alternatives considered" in its own block as a bulleted list (one bullet per alternative), never appended inline to the rationale paragraph.
+
   tasks:
     - Include a task to run npm run lint and npm test
     - For watch-side changes, include a task to build and check each platform in the emulator (see AGENTS.md)
