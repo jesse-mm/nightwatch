@@ -1,59 +1,45 @@
 schema: spec-driven
 
 context: |
-  NightWatch is a Pebble watchface with three parts: the generator (Node, builds
-  the static catalog), the phone side (PebbleKit JS in watchface/src/pkjs) and the
-  watch side (C in watchface/src/c). There is no backend server; the site and
-  catalog are static files on Cloudflare (wrangler).
-  Designs and tasks must cover all four watch platforms: basalt (144x168),
-  chalk (180x180 round), emery (200x228) and gabbro (260x260 round).
-  Watch memory and AppMessage size are tight; state the cost of new watch-side data.
-  Settings-page text exists in English and Dutch; new user-facing text needs both.
-  New or changed settings must update docs/SETTINGS.md.
-  Commit messages are Conventional Commits (they feed CHANGELOG.md); work goes
-  directly on main.
+  Project overview: NightWatch is a Pebble watchface that shows a daily
+  public-domain painting from the Rijksmuseum. It has three parts: the generator
+  (Rust, builds the static catalog), the phone side (PebbleKit JS in
+  watchface/src/pkjs) and the watch side (C in watchface/src/c). There is no
+  backend server; the site and catalog are static files on Cloudflare (wrangler).
+
+  Gates on every proposal:
+  - docs/PRINCIPLES.md — product principles and anti-goals. A change that violates them is rejected regardless of merit.
+  - docs/DECISIONS.md — architecture decision log. When a change settles a system-level decision, add an entry there as part of the work.
+  - docs/ARCHITECTURE.md — component responsibilities and boundaries that must stay intact.
+
+  Constraints:
+  - Designs and tasks must cover all four watch platforms: basalt (144x168),
+    chalk (180x180 round), emery (200x228) and gabbro (260x260 round).
+  - Watch memory and AppMessage size are tight; state the cost of new watch-side data.
+  - Settings-page text exists in English and Dutch; new user-facing text needs both.
+  - New or changed settings must update docs/SETTINGS.md.
+  - Commit messages are Conventional Commits (they feed CHANGELOG.md).
+
+  openspec/specs/ holds the behaviour that is live today, one flat kebab-case
+  directory per capability. Link history and rationale to the archived change's
+  design.md (or an older doc such as docs/ARCHITECTURE.md for pre-OpenSpec
+  features); do not copy history into specs.
 
 rules:
   proposal:
     - Write short, clear sentences with proper punctuation.
     - Break distinct points into separate paragraphs; avoid walls of text.
+    - Include a "Non-goals" line under What Changes when scope could be read wider than intended.
+    - Link the investigation, RFC, or earlier doc the change grows out of, if one exists.
 
   design:
     - Number every decision consistently as D1, D2, D3, ...
     - Write short, clear sentences with proper punctuation; break distinct points into separate paragraphs instead of walls of text.
     - Put "Alternatives considered" in its own block as a bulleted list (one bullet per alternative), never appended inline to the rationale paragraph.
+    - End with empty "## Findings" and "## Rollout log" sections. Fill them in during apply (surprises, measurements, per-environment rollout notes) so the archived design.md becomes the feature's full history.
 
   tasks:
-    - Include a task to run npm run lint and npm test
-    - For watch-side changes, include a task to build and check each platform in the emulator (see AGENTS.md)
-
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
-
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
-
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+    - Include a task to run npm run lint and npm test.
+    - For watch-side changes, include a task to build and check each platform in the emulator (see AGENTS.md).
+    - Record implementation findings and rollout notes in the change's design.md (Findings / Rollout log) rather than a separate doc.
+    - End with a task to link "Design and history: <archived design.md path>" under the Purpose of every new main spec after archiving.
