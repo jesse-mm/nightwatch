@@ -1,0 +1,133 @@
+# Decisions
+
+This file is the log of architecture decisions. Each entry records one
+decision at the system level, why it was made and what it costs. If a change
+settles a decision of this kind, add an entry in the same change.
+
+If a decision changes, do not edit the old entry. Add a new entry, and set the
+status of the old entry to `Replaced by DEC-NNN`.
+
+## Entry format
+
+```markdown
+## DEC-NNN: <decision in a few words>
+
+- Date: YYYY-MM-DD
+- Status: Accepted | Replaced by DEC-NNN
+- Links: <commit, OpenSpec change design.md, issue>
+
+Context: <the problem and the constraints>
+
+Decision: <what we do>
+
+Consequences: <what this costs and what it makes possible>
+```
+
+## DEC-001: A Rust program does the work with the Rijksmuseum
+
+- Date: 2026-10-15
+- Status: Accepted
+- Links: 1632535
+
+Context: Finding paintings, checking licenses and planning crops needs many
+requests and image analysis. This work is too slow for a phone.
+
+Decision: A Rust program (`generator/`) does this work ahead of time. It
+started as a server and became the catalog generator in DEC-005.
+
+Consequences: Contributors need Rust or Docker to make a catalog.
+
+## DEC-002: The phone sends raw bitmap bytes to the watch
+
+- Date: 2026-10-16
+- Status: Accepted
+- Links: [ARCHITECTURE.md](ARCHITECTURE.md#why-raw-bitmap-bytes-on-the-watch)
+
+Context: A Pebble app has little RAM (64 KB on basalt). A PNG decoder on the
+watch needs the compressed file, the decoded bitmap and work space in memory
+at the same time.
+
+Decision: The phone decodes the PNG and sends bytes in the watch's own bitmap
+layout. The only large allocation on the watch is the bitmap.
+
+Consequences: The transfer is larger (24 KB for basalt, 46 KB for emery) and
+takes a few seconds over Bluetooth. Watches with 4 KB of app storage cannot
+keep the painting, so the phone caches it and sends it again on each launch.
+
+## DEC-003: The catalog is a release artifact, not part of git
+
+- Date: 2026-10-16
+- Status: Accepted
+- Links: a0fb549, [GENERATOR.md](GENERATOR.md#sharing-the-catalog-release-artifact)
+
+Context: The catalog is generated and changes with each generator run.
+
+Decision: `scripts/catalog.sh pack` makes an archive that is published as a
+release asset. `scripts/catalog.sh fetch` gets it and checks its checksum.
+
+Consequences: A fresh clone has no catalog. The site cannot be built in a
+hosted build from the repository, so it is deployed from a local machine (see
+DEC-007).
+
+## DEC-004: The phone applies color tuning and frames
+
+- Date: 2026-10-16
+- Status: Accepted
+- Links: 6ed669c
+
+Context: Color tuning and frames are settings that each user changes. If the
+generator applies them, it must make every combination ahead of time.
+
+Decision: The generator plans only the crop. The phone tones, dithers and
+frames the painting.
+
+Consequences: A change to a look needs no new catalog. The phone and the
+settings page must use the same rendering code (`render.js`, `looks.js`).
+
+## DEC-005: No server; the phone gets crops from IIIF
+
+- Date: 2026-10-17
+- Status: Accepted
+- Links: 6e91240, cfe0194, aaff963
+
+Context: A server of our own costs money and work, and it can fail. The
+Rijksmuseum's IIIF image server can cut any crop at any size.
+
+Decision: The generator writes a catalog of static JSON files with a planned
+crop per screen. The phone and the settings page ask IIIF for the crop
+directly. The catalog has a Featured file and one file per era. The phone
+loads only the files that it needs.
+
+Consequences: Nothing of ours runs except a static host. The phone can pick a
+new painting only while the site is reachable, or from catalog files that it
+cached before. Only paintings on `iiif.micr.io` can be in the catalog.
+
+## DEC-006: Wikidata is used only to rank Featured paintings
+
+- Date: 2026-10-16
+- Status: Accepted
+- Links: 566d615
+
+Context: The catalog stored Wikidata and Wikipedia links per painting, which
+made it larger.
+
+Decision: The generator uses Wikidata and Wikipedia page views only to rank
+the Featured 365. The catalog stores no links per painting.
+
+Consequences: The catalog is smaller. The settings page cannot link to a
+painting's Wikipedia page.
+
+## DEC-007: The site is built locally and deployed to Cloudflare with wrangler
+
+- Date: 2026-10-19
+- Status: Accepted
+- Links: 0276422, [DEPLOY.md](DEPLOY.md#on-cloudflare)
+
+Context: The catalog is not in git (DEC-003), and the generator takes too long
+to run in a Cloudflare build.
+
+Decision: `npm run deploy` builds `dist/` on the local machine and uploads it
+as a Worker with static assets. The Worker has no code of our own.
+
+Consequences: A deploy needs a machine with the catalog and a wrangler login.
+Any other static host works too.
