@@ -171,6 +171,8 @@ npm run dev                      # settings page on :8090, emulator image helper
 | [DEPLOY.md](docs/DEPLOY.md) | Building, publishing and testing locally |
 | [SETTINGS.md](docs/SETTINGS.md) | Every setting and its default, gestures |
 | [DEVICES.md](docs/DEVICES.md) | Supported watches and their screens |
+| [PRINCIPLES.md](docs/PRINCIPLES.md) | What NightWatch is and is not: principles and anti-goals |
+| [DECISIONS.md](docs/DECISIONS.md) | The log of architecture decisions |
 
 ## Contributing
 
