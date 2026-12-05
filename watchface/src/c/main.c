@@ -130,11 +130,17 @@ typedef struct {
 static ArtQueue s_queue;
 static uint8_t s_queue_cap;     /* slots this watch can store, 0 = no queue */
 /* The queued painting being received, written straight to storage. */
-static int s_q_slot = -1;       /* -1 = none */
-static uint32_t s_q_id;
-static int32_t s_q_from;
-static uint32_t s_q_size;
-static uint32_t s_q_next;       /* next byte expected (chunks come in order) */
+typedef struct {
+  int slot;                     /* storage slot; -1 = none */
+  uint32_t id;
+  int32_t from;                 /* when it is due (Unix time) */
+  uint32_t size;
+  uint32_t next;                /* next byte expected (chunks come in order) */
+} IncomingArt;
+
+static IncomingArt s_incoming = { .slot = -1 };
+static uint32_t s_report_id;    /* the painting the next QueueReport answers for */
+static int s_report_tries;
 
 static bool s_revealed;         /* shown, or fading in or out */
 static AppTimer *s_reveal_timer;
@@ -224,6 +230,17 @@ static void update_strings(void) {
 
 /* --------------------------------------------------------------- messaging */
 
+/* The ids of the paintings we keep for later, next due first (none: no tuple). */
+static void write_queue_ids(DictionaryIterator *it) {
+  if (s_queue.count) {
+    uint32_t ids[QUEUE_MAX];
+    for (int i = 0; i < s_queue.count; i++) {
+      ids[i] = s_queue.items[i].id;
+    }
+    dict_write_data(it, MESSAGE_KEY_QueueIds, (const uint8_t *)ids, s_queue.count * sizeof(uint32_t));
+  }
+}
+
 static void send_hello(int32_t reason) {
   DictionaryIterator *it;
   if (app_message_outbox_begin(&it) != APP_MSG_OK) {
@@ -242,13 +259,7 @@ static void send_hello(int32_t reason) {
   dict_write_int32(it, MESSAGE_KEY_ArtId, (int32_t)s_art_id);
   /* Room for paintings sent ahead, and the ones we have (next due first). */
   dict_write_int32(it, MESSAGE_KEY_QueueCap, s_queue_cap);
-  if (s_queue.count) {
-    uint32_t ids[QUEUE_MAX];
-    for (int i = 0; i < s_queue.count; i++) {
-      ids[i] = s_queue.items[i].id;
-    }
-    dict_write_data(it, MESSAGE_KEY_QueueIds, (const uint8_t *)ids, s_queue.count * sizeof(uint32_t));
-  }
+  write_queue_ids(it);
   app_message_outbox_send();
 }
 
@@ -256,7 +267,36 @@ static void hello_retry(void *data) {
   send_hello(1);
 }
 
+static void queue_report_retry(void *data);
+
+/* After a painting sent ahead (s_report_id), tell the phone which paintings
+ * we keep now: it counts a painting as stored only when it is in this list. */
+static void send_queue_report(void) {
+  DictionaryIterator *it;
+  if (app_message_outbox_begin(&it) != APP_MSG_OK) {
+    /* Busy (e.g. a Hello on its way): try again shortly. */
+    if (s_report_tries++ < HELLO_RETRIES) {
+      app_timer_register(500 * s_report_tries, queue_report_retry, NULL);
+    }
+    return;
+  }
+  dict_write_int32(it, MESSAGE_KEY_QueueReport, s_queue.count);
+  dict_write_int32(it, MESSAGE_KEY_ArtId, (int32_t)s_report_id);
+  write_queue_ids(it);
+  app_message_outbox_send();
+}
+
+static void queue_report_retry(void *data) {
+  send_queue_report();
+}
+
 static void outbox_failed(DictionaryIterator *it, AppMessageResult reason, void *ctx) {
+  if (dict_find(it, MESSAGE_KEY_QueueReport)) {
+    if (s_report_tries++ < HELLO_RETRIES) {
+      app_timer_register(500 * s_report_tries, queue_report_retry, NULL);
+    }
+    return;
+  }
   /* The phone side may not be running yet; it also pings us when it is ready. */
   if (s_hello_tries++ < HELLO_RETRIES) {
     app_timer_register(1000 * s_hello_tries, hello_retry, NULL);
@@ -780,23 +820,35 @@ static int queue_free_slot(void) {
   return -1;
 }
 
-/* Hang queued painting `index`; it and the ones before it leave the queue. */
-static void queue_show(int index) {
+/* Hang queued painting `index`; it and the ones before it leave the queue.
+ * Returns whether it is on show now. */
+static bool queue_show(int index) {
   QueuedArt item = s_queue.items[index];
   queue_remove(0, index + 1);
   queue_save();
   if (!s_art) {
-    return;
+    return false;
   }
+  /* Keep the painting on show first: a slot that can't be read is only found
+   * out after it has overwritten part of the bitmap. */
+  save_art();
   uint8_t *data = gbitmap_get_data(s_art);
   size_t size = art_size();
   for (size_t offset = 0, key = slot_key(item.slot); offset < size; offset += PERSIST_DATA_MAX_LENGTH, key++) {
     size_t len = size - offset < PERSIST_DATA_MAX_LENGTH ? size - offset : PERSIST_DATA_MAX_LENGTH;
     if (persist_read_data(key, data + offset, len) != (int)len) {
-      /* Unreadable: the phone sends the painting again when it can. */
+      /* Unreadable: show the painting we had again (or the time on black);
+       * the phone sends a new one when it can. */
       APP_LOG(APP_LOG_LEVEL_WARNING, "queued painting unreadable at %u", (unsigned)offset);
       s_art_id = 0;
-      return;
+      s_art_ready = false;
+      memset(data, 0xC0, size);
+      restore_art();
+      if (s_art_layer) {
+        layer_mark_dirty(s_art_layer);
+        layer_mark_dirty(s_text_layer);
+      }
+      return false;
     }
   }
   s_expected = 0; /* replaces any painting still arriving */
@@ -811,9 +863,11 @@ static void queue_show(int index) {
     layer_mark_dirty(s_art_layer);
     layer_mark_dirty(s_text_layer);
   }
+  return true;
 }
 
-/* Hang the latest queued painting that is due. Returns whether one was hung. */
+/* Hang the latest queued painting that is due. Returns whether one was hung
+ * (an unreadable one is dropped: the phone learns at the next Hello). */
 static bool queue_advance(void) {
   time_t now = time(NULL);
   int due = -1;
@@ -823,8 +877,7 @@ static bool queue_advance(void) {
   if (due < 0) {
     return false;
   }
-  queue_show(due);
-  return true;
+  return queue_show(due);
 }
 
 static void queue_insert(uint32_t id, int32_t from, uint8_t slot) {
@@ -867,53 +920,58 @@ static void handle_queue(DictionaryIterator *iter) {
   if ((t = dict_find(iter, MESSAGE_KEY_QueueBegin))) {
     Tuple *id = dict_find(iter, MESSAGE_KEY_ArtId);
     Tuple *from = dict_find(iter, MESSAGE_KEY_QueueFrom);
-    s_q_slot = -1;
+    s_incoming.slot = -1;
     /* Not one we show or keep already. */
     if (t->value->uint32 == total && id && from && id->value->uint32 != s_art_id &&
         queue_find(id->value->uint32) < 0) {
-      s_q_slot = queue_free_slot();
-      s_q_id = id->value->uint32;
-      s_q_from = from->value->int32;
-      s_q_size = total;
-      s_q_next = 0;
+      s_incoming.slot = queue_free_slot();
+      s_incoming.id = id->value->uint32;
+      s_incoming.from = from->value->int32;
+      s_incoming.size = total;
+      s_incoming.next = 0;
     }
-    if (s_q_slot < 0) {
+    if (s_incoming.slot < 0) {
       APP_LOG(APP_LOG_LEVEL_WARNING, "not queueing painting (%lu bytes, %d queued)",
               (unsigned long)t->value->uint32, s_queue.count);
     }
   }
 
   /* Chunks come in order, PERSIST_DATA_MAX_LENGTH-aligned: straight to storage. */
-  if ((t = dict_find(iter, MESSAGE_KEY_QueueChunk)) && s_q_slot >= 0) {
+  if ((t = dict_find(iter, MESSAGE_KEY_QueueChunk)) && s_incoming.slot >= 0) {
     Tuple *o = dict_find(iter, MESSAGE_KEY_ImgOffset);
-    uint32_t offset = o ? o->value->uint32 : s_q_next;
+    uint32_t offset = o ? o->value->uint32 : s_incoming.next;
     uint32_t len = t->length;
-    if (offset < s_q_next) {
+    if (offset < s_incoming.next) {
       /* Sent again: we have it. */
-    } else if (offset != s_q_next || offset % PERSIST_DATA_MAX_LENGTH || offset + len > s_q_size) {
+    } else if (offset != s_incoming.next || offset % PERSIST_DATA_MAX_LENGTH || offset + len > s_incoming.size) {
       APP_LOG(APP_LOG_LEVEL_WARNING, "queued painting: unexpected chunk at %lu", (unsigned long)offset);
-      s_q_slot = -1;
+      s_incoming.slot = -1;
     } else {
-      uint32_t key = slot_key(s_q_slot) + offset / PERSIST_DATA_MAX_LENGTH;
+      uint32_t key = slot_key(s_incoming.slot) + offset / PERSIST_DATA_MAX_LENGTH;
       for (uint32_t done = 0; done < len; done += PERSIST_DATA_MAX_LENGTH, key++) {
         uint32_t n = len - done < PERSIST_DATA_MAX_LENGTH ? len - done : PERSIST_DATA_MAX_LENGTH;
         if (persist_write_data(key, t->value->data + done, n) != (int)n) {
           APP_LOG(APP_LOG_LEVEL_WARNING, "could not store the queued painting");
-          s_q_slot = -1;
+          s_incoming.slot = -1;
           return;
         }
       }
-      s_q_next = offset + len;
+      s_incoming.next = offset + len;
     }
   }
 
-  if (dict_find(iter, MESSAGE_KEY_QueueEnd) && s_q_slot >= 0) {
-    if (s_q_next == s_q_size && queue_find(s_q_id) < 0) {
-      queue_insert(s_q_id, s_q_from, s_q_slot);
+  if (dict_find(iter, MESSAGE_KEY_QueueEnd)) {
+    Tuple *id = dict_find(iter, MESSAGE_KEY_ArtId);
+    if (s_incoming.slot >= 0 && s_incoming.next == s_incoming.size && queue_find(s_incoming.id) < 0) {
+      queue_insert(s_incoming.id, s_incoming.from, s_incoming.slot);
       APP_LOG(APP_LOG_LEVEL_INFO, "queued painting %lu (due %ld), %d queued",
-              (unsigned long)s_q_id, (long)s_q_from, s_queue.count);
+              (unsigned long)s_incoming.id, (long)s_incoming.from, s_queue.count);
     }
-    s_q_slot = -1;
+    s_incoming.slot = -1;
+    /* Stored or not, the phone learns what we keep. */
+    s_report_id = id ? id->value->uint32 : 0;
+    s_report_tries = 0;
+    send_queue_report();
   }
 
   /* The phone hangs a queued painting (e.g. its period began while we were

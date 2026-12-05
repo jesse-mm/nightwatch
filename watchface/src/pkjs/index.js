@@ -53,7 +53,16 @@ var watchEmpty = true;
 var watchArtId = 0;
 // Ids of the paintings the watch keeps for later, next due first.
 var watchQueue = [];
+// Paintings sent ahead that the watch has not confirmed yet: its QueueReport
+// answers each QueueEnd with that painting's id and the ids it keeps.
+var unconfirmed = [];
+// Paintings the watch could not store since the last Hello: a safety stop,
+// never a loop of sending them again.
+var storeFailures = 0;
 var prefetching = false;
+// A painting became due during a download ahead: look again when it is done
+// (one download at a time).
+var ensureAfterPrefetch = false;
 // Downloads ahead since the last Hello: a safety stop, never a download loop.
 var prefetches = 0;
 var retryTimer = null;
@@ -316,6 +325,16 @@ function ensureArt(hangKey) {
   }
   var art = readJson(ART_KEY);
   var current = !!(art && art.crop && art.cropKey === cropKey(settings));
+  // One download at a time: while a painting ahead downloads, wait for it.
+  var download = function (refresh, choose, p) {
+    if (!prefetching) {
+      startFetch(refresh, choose, p);
+    } else if (hangKey) {
+      pendingHang = hangKey;
+    } else {
+      ensureAfterPrefetch = true;
+    }
+  };
 
   // A freshly started watchface is black until it gets a painting. Send the
   // cached one straight away (even yesterday's, or one made with other
@@ -331,24 +350,24 @@ function ensureArt(hangKey) {
     return true;
   }
   if (hangKey) {
-    startFetch(false, byKey(hangKey), period);
+    download(false, byKey(hangKey), period);
     return true;
   }
   // A pinned painting stays until it's unpinned; rotation doesn't apply.
   if (settings.pinned) {
     if (!(current && art.meta.key === settings.pinned)) {
-      startFetch(false, byKey(settings.pinned), period);
+      download(false, byKey(settings.pinned), period);
       return true;
     }
     return false;
   }
   // A painting from a later period is the watch running ahead of our clock.
-  var due = !art || !art.meta || (settings.rotation !== 'off' && art.period !== period &&
-    !rotation.isAfter(art.period, period));
+  var due = !art || !art.meta || (settings.rotation !== 'off' &&
+    !rotation.isSameOrAfter(art.period, period));
   if (!due) {
     if (!current) {
       // Same painting, different screen, fit, zoom or position: fetch that crop.
-      startFetch(false, byKey(art.meta.key), art.period);
+      download(false, byKey(art.meta.key), art.period);
       return true;
     }
     return false;
@@ -356,14 +375,14 @@ function ensureArt(hangKey) {
   // A new painting: check for a new catalog, then load just the file we need.
   if (settings.selection === 'featured') {
     var day = rotation.featuredDay(settings.rotation, now);
-    startFetch(true, function (cat, ok, fail) {
+    download(true, function (cat, ok, fail) {
       withPool(cat, 'featured', function () {
         var p = cat.featured(day);
         return p ? ok(p.key) : fail('no Featured paintings');
       }, fail);
     }, period);
   } else {
-    startFetch(true, function (cat, ok, fail) {
+    download(true, function (cat, ok, fail) {
       var pool = cat.poolFor(settings.era);
       withPool(cat, pool, function () {
         var p = cat.random(pool);
@@ -843,12 +862,22 @@ function fetchArt(cat, key, period) {
 // at midnight when the phone is away. The phone keeps the same paintings in
 // nw-queue and, when the watch reports one on show, makes it the current one.
 
+/** Where the rotation picks from: "featured" or "random:<era>". */
+function planFor(settings) {
+  return settings.selection === 'featured' ? 'featured' : 'random:' + settings.era;
+}
+
+/** The era of a "random:<era>" plan. */
+function planEra(plan) {
+  return plan.split(':')[1] || 'any';
+}
+
 /** What the coming periods should show: `{period, from, day, plan}`. */
 function upcomingPlan(settings, now) {
   if (!watch || !watch.queueCap || settings.pinned || settings.rotation === 'off') {
     return [];
   }
-  var plan = settings.selection === 'featured' ? 'featured' : 'random:' + settings.era;
+  var plan = planFor(settings);
   return rotation.upcoming(settings.rotation, now, watch.queueCap).map(function (p) {
     return { period: p.period, from: Math.floor(p.start.getTime() / 1000), day: p.featuredDay, plan: plan };
   });
@@ -936,10 +965,10 @@ function promoteDue(settings, period) {
     return false;
   }
   var art = readJson(ART_KEY);
-  if (art && (art.period === period || rotation.isAfter(art.period, period))) {
+  if (art && rotation.isSameOrAfter(art.period, period)) {
     return false;
   }
-  var plan = settings.selection === 'featured' ? 'featured' : 'random:' + settings.era;
+  var plan = planFor(settings);
   var entries = readQueue();
   for (var i = 0; i < entries.length; i++) {
     if (entries[i].period === period && entries[i].plan === plan) {
@@ -954,6 +983,9 @@ function promoteDue(settings, period) {
 function sendAhead(entry, bytes) {
   var id = entry.id;
   console.log('Sending ' + entry.meta.key + ' ahead for ' + entry.period);
+  if (unconfirmed.indexOf(id) < 0) {
+    unconfirmed.push(id);
+  }
   enqueueBackground({ QueueBegin: bytes.length, ArtId: id, QueueFrom: entry.from }, id);
   // The watch writes each chunk straight to storage, in 256-byte pieces.
   var chunk = Math.floor(watch.chunk / 256) * 256;
@@ -963,11 +995,27 @@ function sendAhead(entry, bytes) {
       QueueChunk: Array.prototype.slice.call(bytes, offset, offset + chunk)
     }, id);
   }
-  enqueueBackground({ QueueEnd: 1 }, id, function () {
-    if (watchQueue.indexOf(id) < 0) {
-      watchQueue.push(id);
-    }
+  // Delivered is not stored: the watch's QueueReport says what it keeps.
+  enqueueBackground({ QueueEnd: 1, ArtId: id }, id);
+}
+
+/**
+ * The watch's answer to a QueueEnd: whether it stored painting `id`, and the
+ * paintings it keeps now.
+ */
+function queueReport(id, ids) {
+  watchQueue = ids;
+  unconfirmed = unconfirmed.filter(function (u) {
+    return u !== id;
   });
+  if (id && ids.indexOf(id) < 0) {
+    storeFailures += 1;
+    console.log('The watch did not store a painting sent ahead');
+    // Send it again, a few times at most until the next Hello.
+    if (storeFailures <= watch.queueCap) {
+      syncQueue();
+    }
+  }
 }
 
 /**
@@ -984,7 +1032,7 @@ function syncQueue() {
   var art = readJson(ART_KEY);
   // Only periods after the one on show (the watch's clock may run ahead of ours).
   var plan = upcomingPlan(settings, new Date()).filter(function (p) {
-    return !(art && (art.period === p.period || rotation.isAfter(art.period, p.period)));
+    return !(art && rotation.isSameOrAfter(art.period, p.period));
   });
   var stored = readQueue();
   var entries = stored.filter(function (e) {
@@ -1014,9 +1062,16 @@ function syncQueue() {
   background = background.filter(function (item) {
     return item.qid === 0 || ids.indexOf(item.qid) >= 0;
   });
-  var sendingIds = background.map(function (item) {
-    return item.qid;
+  unconfirmed = unconfirmed.filter(function (id) {
+    return ids.indexOf(id) >= 0;
   });
+  // On their way: still in the list, or waiting for the watch's QueueReport.
+  // A QueueEnd may still wait for its delivery receipt after the report came.
+  var sendingIds = background.filter(function (item) {
+    return item.message.QueueEnd === undefined;
+  }).map(function (item) {
+    return item.qid;
+  }).concat(unconfirmed);
   if (watchQueue.some(function (id) { return ids.indexOf(id) < 0; })) {
     // An id 0 matches nothing: an empty list would be no list at all.
     enqueueBackground({ QueueKeep: packIds(ids.length ? ids : [0]) }, 0);
@@ -1025,7 +1080,8 @@ function syncQueue() {
     });
   }
   entries.forEach(function (e) {
-    if (watchQueue.indexOf(e.id) < 0 && sendingIds.indexOf(e.id) < 0) {
+    if (watchQueue.indexOf(e.id) < 0 && sendingIds.indexOf(e.id) < 0 &&
+        storeFailures <= watch.queueCap) {
       sendAhead(e, composeFor(e, lookFor(settings, e.meta.key)));
     }
   });
@@ -1042,7 +1098,7 @@ function syncQueue() {
 }
 
 /** Fetch the painting for one coming period and keep it in nw-queue. */
-function prefetch(slot, entries) {
+function prefetch(upcoming, entries) {
   prefetching = true;
   var art = readJson(ART_KEY);
   var taken = entries.map(function (e) {
@@ -1057,14 +1113,26 @@ function prefetch(slot, entries) {
       // Try again with the next Hello (launch or new day); no retry storm.
       console.log('Could not fetch a painting ahead: ' + why);
     }
+    if (pendingHang || ensureAfterPrefetch) {
+      // A painting became due while we downloaded: see to it now. It may be
+      // the one just fetched ahead (promoteDue), so no second download.
+      var key = pendingHang;
+      pendingHang = null;
+      ensureAfterPrefetch = false;
+      if (!ensureArt(key || undefined)) {
+        syncQueue();
+      }
+    } else if (!why) {
+      syncQueue();
+    }
   };
   withCatalog(false, function (cat) {
     addKnownRows(cat);
     var pick = function (pool) {
       withPool(cat, pool, function () {
         var p = null;
-        if (slot.plan === 'featured') {
-          p = cat.featured(slot.day);
+        if (upcoming.plan === 'featured') {
+          p = cat.featured(upcoming.day);
         } else {
           // Not one we show or sent ahead already, if we can help it.
           for (var tries = 0; tries < 10 && (!p || taken.indexOf(p.key) >= 0); tries++) {
@@ -1072,7 +1140,7 @@ function prefetch(slot, entries) {
           }
         }
         if (!p) {
-          done('no painting for ' + slot.period);
+          done('no painting for ' + upcoming.period);
           return;
         }
         var settings = lookFor(loadSettings(), p.key);
@@ -1085,37 +1153,28 @@ function prefetch(slot, entries) {
           var entry;
           try {
             var image = png.decode(file);
-            entry = artRecord(cat, p.key, settings, slot.period, render.tone(image.data),
+            entry = artRecord(cat, p.key, settings, upcoming.period, render.tone(image.data),
               { w: image.width, h: image.height });
           } catch (e) {
             done('could not decode the picture: ' + e);
             return;
           }
-          entry.from = slot.from;
-          entry.plan = slot.plan;
+          entry.from = upcoming.from;
+          entry.plan = upcoming.plan;
           // Settings may have changed while downloading: syncQueue sorts it out.
           var current = readQueue().filter(function (e) {
-            return e.period !== slot.period;
+            return e.period !== upcoming.period;
           });
           current.push(entry);
           current.sort(function (a, b) {
             return a.from - b.from;
           });
-          var stored = writeQueue(current);
-          done(stored ? null : 'no room on the phone');
-          if (stored) {
-            syncQueue();
-          }
+          done(writeQueue(current) ? null : 'no room on the phone');
         }, done);
       }, done);
     };
-    pick(slot.plan === 'featured' ? 'featured' : cat.poolFor(settingsEra(slot.plan)));
+    pick(upcoming.plan === 'featured' ? 'featured' : cat.poolFor(planEra(upcoming.plan)));
   }, done);
-}
-
-/** The era of a "random:<era>" plan. */
-function settingsEra(plan) {
-  return plan.split(':')[1] || 'any';
 }
 
 // -------------------------------------------------------------------- events
@@ -1127,6 +1186,10 @@ Pebble.addEventListener('ready', function () {
 
 Pebble.addEventListener('appmessage', function (e) {
   var p = e.payload;
+  if (p.QueueReport !== undefined && p.Hello === undefined && watch) {
+    queueReport(p.ArtId || 0, unpackIds(p.QueueIds));
+    return;
+  }
   if (p.Hello === undefined) {
     return;
   }
@@ -1141,6 +1204,8 @@ Pebble.addEventListener('appmessage', function (e) {
   };
   watchArtId = p.ArtId || 0;
   watchQueue = unpackIds(p.QueueIds);
+  unconfirmed = [];
+  storeFailures = 0;
   prefetches = 0;
   // The watch may have hung a painting we sent ahead (e.g. at midnight).
   promoteShown(watchArtId);

@@ -153,8 +153,9 @@ watch reports 0 and works as before.
 Consequences: Emery and gabbro get a new painting without the phone. Each
 queued painting uses one bitmap of storage (45,600 B on emery, 67,600 B on
 gabbro). Basalt and chalk do not have enough storage, so they still need the
-phone for each new painting. The protocol has eight new message keys
-(`QueueCap` to `QueueShow`), and Hello carries up to 3 more ids. The phone
+phone for each new painting. The protocol has nine new message keys
+(`QueueCap` to `QueueReport`), and Hello carries up to 3 more ids. The phone
+keeps a copy of each queued crop (about 270 KB per painting on gabbro). The phone
 downloads each crop earlier, but it still downloads one crop per painting
 (P7). A pinned painting, rotation off and a painting hung from the settings
 page do not use the queue.

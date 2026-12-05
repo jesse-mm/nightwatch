@@ -45,6 +45,14 @@ describe('upcoming', () => {
     assert.equal(rotation.isAfter(undefined, 'daily:2026-11-06'), false);
   });
 
+  test('isSameOrAfter also counts the same period', () => {
+    assert.equal(rotation.isSameOrAfter('daily:2026-11-06', 'daily:2026-11-06'), true);
+    assert.equal(rotation.isSameOrAfter('daily:2026-11-07', 'daily:2026-11-06'), true);
+    assert.equal(rotation.isSameOrAfter('daily:2026-11-05', 'daily:2026-11-06'), false);
+    assert.equal(rotation.isSameOrAfter('debug', 'daily:2026-11-06'), false);
+    assert.equal(rotation.isSameOrAfter(undefined, 'daily:2026-11-06'), false);
+  });
+
   test('off has nothing to send ahead', () => {
     assert.deepEqual(rotation.upcoming('off', new Date(), 3), []);
   });

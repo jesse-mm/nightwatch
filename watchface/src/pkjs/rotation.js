@@ -101,9 +101,15 @@ function isAfter(a, b) {
   return pa.length === 2 && pb.length === 2 && pa[0] === pb[0] && pa[1] > pb[1];
 }
 
+/** Whether period `a` is period `b` or a later one (the painting is not due). */
+function isSameOrAfter(a, b) {
+  return a === b || isAfter(a, b);
+}
+
 module.exports = {
   period: period,
   featuredDay: featuredDay,
   upcoming: upcoming,
-  isAfter: isAfter
+  isAfter: isAfter,
+  isSameOrAfter: isSameOrAfter
 };
