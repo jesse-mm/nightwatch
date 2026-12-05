@@ -131,3 +131,31 @@ as a Worker with static assets. The Worker has no code of our own.
 
 Consequences: A deploy needs a machine with the catalog and a wrangler login.
 Any other static host works too.
+
+## DEC-008: The watch keeps the next paintings
+
+- Date: 2026-12-01
+- Status: Accepted
+- Links: fdbccb6, [ARCHITECTURE.md](ARCHITECTURE.md#paintings-sent-ahead)
+
+Context: Before this decision, the phone sent each new painting when its
+period started. If the phone was away at midnight, the watch kept the old
+painting. Pebble Time 2 and Round 2 have 1 MB of app storage, which can hold
+more than one painting.
+
+Decision: The phone sends up to 3 paintings for the next periods ahead of
+time, each with the time when it is due. The watch writes each chunk directly
+into storage and hangs the next painting itself when it is due. The phone
+adopts the painting that the watch hung when it reconnects. The watch reports
+its room in `QueueCap`. If the room is less than two paintings and 4 KB, the
+watch reports 0 and works as before.
+
+Consequences: Emery and gabbro get a new painting without the phone. Each
+queued painting uses one bitmap of storage (45,600 B on emery, 67,600 B on
+gabbro). Basalt and chalk do not have enough storage, so they still need the
+phone for each new painting. The protocol has nine new message keys
+(`QueueCap` to `QueueReport`), and Hello carries up to 3 more ids. The phone
+keeps a copy of each queued crop (about 270 KB per painting on gabbro). The phone
+downloads each crop earlier, but it still downloads one crop per painting
+(P7). A pinned painting, rotation off and a painting hung from the settings
+page do not use the queue.
