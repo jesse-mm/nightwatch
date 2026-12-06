@@ -159,3 +159,26 @@ keeps a copy of each queued crop (about 270 KB per painting on gabbro). The phon
 downloads each crop earlier, but it still downloads one crop per painting
 (P7). A pinned painting, rotation off and a painting hung from the settings
 page do not use the queue.
+
+## DEC-009: The watch shows its stored paintings again when the phone is away
+
+- Date: 2026-12-06
+- Status: Accepted
+- Links: [ARCHITECTURE.md](ARCHITECTURE.md#paintings-sent-ahead), DEC-008
+
+Context: With DEC-008, the watch drops each painting sent ahead after it shows
+it. If the phone stays away for longer than the queue lasts, the watch keeps
+the last painting for every period after it. The user asked for the queue to
+start again at its first painting instead.
+
+Decision: A painting that the watch shows stays in its storage slot. The watch
+plans it again after the last painting that it keeps, so the stored paintings
+come round in turn. The phone sends the rotation in `QueueEvery`, and the watch
+computes the next period start itself. When the phone is back, it drops the
+again-planned paintings with `QueueKeep` and sends new ones.
+
+Consequences: A watch away from the phone repeats up to 3 paintings instead of
+one. There is one more message key (`QueueEvery`). The watch's RAM use does not
+change, because the new fields fit in struct padding. Storage use does not
+change, because the slots were already reserved.
+

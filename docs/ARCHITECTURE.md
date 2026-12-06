@@ -94,12 +94,21 @@ Hello; older watches report 0 and work as before.
 - **Watch** (`queue_*` in `main.c`). Each chunk goes straight into storage
   (`QUEUE_DATA_KEY` + slot × `QUEUE_SLOT_KEYS`), so receiving needs no extra
   memory; the list (`QUEUE_META_KEY`) is sorted by due time. On launch and
-  every minute it hangs the latest painting that is due, drops the ones
-  before it and saves it as the current painting. It then sends Hello: 1 at
+  every minute it hangs the latest painting that is due, plans it and the
+  ones before it again (see below) and saves it as the current painting. It then sends Hello: 1 at
   launch, as always, and 2 when the minute tick hung it. If a stored
   painting can't be read back, the watch shows the painting it had again
   (saved just before) and drops the broken one; the phone sends it again
   after the next Hello.
+- **Shown again while the phone is away** (`queue_repeat`). A painting that
+  the watch hung stays in its slot. The watch plans it again for the period
+  after the last one it keeps, so with 3 paintings it shows A, B, C, A, B, C
+  and the face never runs out of paintings (P6). `QueueEvery` with
+  `QueueBegin` gives the period length (1 day, 2 week, 3 month); the watch
+  steps to the next local midnight with `mktime`. When the phone is back, its
+  `QueueKeep` drops these again-planned paintings and it sends the new ones.
+  A new painting from the phone also takes the slot of an again-planned one
+  when the watch has no free slot.
 - **Back on the phone.** A Hello whose `ArtId` is a queued painting makes
   that one current (`nw-art`, its look in the settings) and fetches the next.
   If a period starts and the phone sees it first, it sends `QueueShow` instead
@@ -117,6 +126,7 @@ What it costs:
 |---|---|
 | Watch storage | One bitmap per queued painting: 45,600 B on emery, 67,600 B on gabbro (at most 3) |
 | Watch RAM | About 70 B of statics (`ArtQueue` 40 B, `IncomingArt` 20 B, report state) and 24 B of stack in `handle_queue` |
+| Watch RAM, repeat | `QueuedArt.again` and `ArtQueue.every` fit in existing padding: `ArtQueue` stays 40 B; `queue_show` uses 36 B more stack |
 | AppMessage | Hello grows by up to 30 B (`QueueCap` and 3 ids) of its 256 B outbox; `QueueReport` is about 40 B |
 | Phone storage | `nw-queue` keeps each crop as base64 RGB, like `nw-art`: about 182 KB per painting on emery, 270 KB on gabbro |
 
@@ -490,6 +500,7 @@ can be deleted by hand.
 | `QueueBegin`, `QueueFrom`, `QueueChunk`, `QueueEnd` | phone → watch | a painting sent ahead (with `ArtId`, `ImgOffset`); `QueueFrom` = when it is due (Unix time) |
 | `QueueKeep` | phone → watch | the ids to keep queued; the others are dropped |
 | `QueueShow` | phone → watch | hang this queued painting now |
+| `QueueEvery` | phone → watch | with `QueueBegin`: the rotation (1 daily, 2 weekly, 3 monthly), so the watch can show its paintings again while the phone is away; 0 or missing = no repeat |
 | `QueueReport` | watch → phone | answer to `QueueEnd`: the number kept, `ArtId` of the painting it answers, and `QueueIds` |
 
 ## Known limits

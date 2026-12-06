@@ -979,6 +979,9 @@ function promoteDue(settings, period) {
   return false;
 }
 
+/** QueueEvery per rotation: the watch plans a shown painting again after this. */
+var QUEUE_EVERY = { daily: 1, weekly: 2, monthly: 3 };
+
 /** Stream a painting to the watch's store, in storage-sized pieces. */
 function sendAhead(entry, bytes) {
   var id = entry.id;
@@ -986,7 +989,9 @@ function sendAhead(entry, bytes) {
   if (unconfirmed.indexOf(id) < 0) {
     unconfirmed.push(id);
   }
-  enqueueBackground({ QueueBegin: bytes.length, ArtId: id, QueueFrom: entry.from }, id);
+  // QueueEvery: when the watch may show it again if the phone stays away.
+  enqueueBackground({ QueueBegin: bytes.length, ArtId: id, QueueFrom: entry.from,
+    QueueEvery: QUEUE_EVERY[String(entry.period).split(':')[0]] || 0 }, id);
   // The watch writes each chunk straight to storage, in 256-byte pieces.
   var chunk = Math.floor(watch.chunk / 256) * 256;
   for (var offset = 0; offset < bytes.length; offset += chunk) {
