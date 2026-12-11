@@ -71,7 +71,7 @@ exact size, adjusts the colors, adds the frame and streams the pixels to the
 | `generator/` | Rust: fetches paintings, checks licenses, ranks Featured, plans a smart crop per screen, writes `catalog/web/` |
 | `watchface/` | The Pebble project: the C watchface (`src/c/main.c`) and the phone-side JS (`src/pkjs/`) |
 | `site/` | The settings page (plain HTML/CSS/JS), plus the JS shared with the phone (`catalog.js`, `render.js`, `settings.js`, `looks.js`) |
-| `scripts/` | Build and helper scripts: `bundle-catalog.mjs`, `build-site.mjs`, `catalog.sh`, `emulator-images.mjs`, `device-mockups.py` |
+| `scripts/` | Build and helper scripts: `bundle-catalog.mjs`, `build-site.mjs`, `catalog.sh`, `emulator-images.mjs`, `device-mockups.py`, `make-icon.py` |
 | `docs/` | The details, see below |
 
 The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

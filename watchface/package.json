@@ -21,6 +21,10 @@
       "ImgBegin", "ImgOffset", "ImgChunk", "ImgEnd", "ArtId",
       "QueueCap", "QueueIds", "QueueKeep", "QueueBegin", "QueueFrom", "QueueChunk", "QueueEnd", "QueueShow", "QueueReport", "QueueEvery"
     ],
-    "resources": { "media": [] }
+    "resources": {
+      "media": [
+        { "type": "bitmap", "name": "IMAGE_MENU_ICON", "file": "images/menu-icon.png", "menuIcon": true }
+      ]
+    }
   }
 }

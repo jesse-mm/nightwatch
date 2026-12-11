@@ -54,6 +54,12 @@ plain `pebble build`: with a `config.dev.js` present, that one ships your
 local `SETTINGS_URL` and the debug pane. Bump `version` in
 `watchface/package.json` for every upload; `npm run release` (below) does both.
 
+**Icons.** The store asks for a large (144×144) and a small (48×48) icon:
+upload `docs/images/icon/icon-144.png` and `icon-48.png`. The watch's menu
+icon is `watchface/resources/images/menu-icon.png` (25×25). All of them come
+from `python3 scripts/make-icon.py` (needs Pillow). If you change the design,
+edit that script and run it again.
+
 ### Releases
 
 From a clean `main`, `npm run release` makes a release in one go
