@@ -106,10 +106,24 @@ function isSameOrAfter(a, b) {
   return a === b || isAfter(a, b);
 }
 
+/** How far ahead of the phone the watch's clock may run at a period start. */
+var AHEAD_MS = 15 * 60 * 1000;
+
+/**
+ * Whether a painting of period `p` is the current one at `d`: its own period,
+ * or the next one when that starts within AHEAD_MS (the watch, whose clock
+ * may run a little ahead, already hung it). A painting from further ahead,
+ * e.g. after the date was set back by hand, is not current.
+ */
+function isCurrent(p, rotation, d) {
+  return p === period(rotation, d) || p === period(rotation, new Date(d.getTime() + AHEAD_MS));
+}
+
 module.exports = {
   period: period,
   featuredDay: featuredDay,
   upcoming: upcoming,
   isAfter: isAfter,
-  isSameOrAfter: isSameOrAfter
+  isSameOrAfter: isSameOrAfter,
+  isCurrent: isCurrent
 };

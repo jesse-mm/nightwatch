@@ -320,7 +320,7 @@ function ensureArt(hangKey) {
   var now = new Date();
   var period = rotation.period(settings.rotation, now);
   // A new period with its painting fetched ahead: hang that one, no download.
-  if (!fetching && !hangKey && promoteDue(settings, period)) {
+  if (!fetching && !hangKey && promoteDue(settings, period, now)) {
     settings = loadSettings();
   }
   var art = readJson(ART_KEY);
@@ -361,9 +361,10 @@ function ensureArt(hangKey) {
     }
     return false;
   }
-  // A painting from a later period is the watch running ahead of our clock.
+  // A painting of the next period is the watch running a little ahead of our
+  // clock at the period start; one from further ahead (a date set back) is due.
   var due = !art || !art.meta || (settings.rotation !== 'off' &&
-    !rotation.isSameOrAfter(art.period, period));
+    !rotation.isCurrent(art.period, settings.rotation, now));
   if (!due) {
     if (!current) {
       // Same painting, different screen, fit, zoom or position: fetch that crop.
@@ -960,12 +961,12 @@ function promoteShown(id) {
 }
 
 /** A new period began and we have its painting: make it current. */
-function promoteDue(settings, period) {
+function promoteDue(settings, period, now) {
   if (settings.pinned || settings.rotation === 'off') {
     return false;
   }
   var art = readJson(ART_KEY);
-  if (art && rotation.isSameOrAfter(art.period, period)) {
+  if (art && rotation.isCurrent(art.period, settings.rotation, now)) {
     return false;
   }
   var plan = planFor(settings);
@@ -1035,9 +1036,12 @@ function syncQueue() {
   }
   var settings = loadSettings();
   var art = readJson(ART_KEY);
-  // Only periods after the one on show (the watch's clock may run ahead of ours).
-  var plan = upcomingPlan(settings, new Date()).filter(function (p) {
-    return !(art && rotation.isSameOrAfter(art.period, p.period));
+  var now = new Date();
+  // Only periods after the one on show (the watch's clock may run ahead of
+  // ours). A painting from further ahead (a date set back) is not current.
+  var artCurrent = art && rotation.isCurrent(art.period, settings.rotation, now);
+  var plan = upcomingPlan(settings, now).filter(function (p) {
+    return !(artCurrent && rotation.isSameOrAfter(art.period, p.period));
   });
   var stored = readQueue();
   var entries = stored.filter(function (e) {

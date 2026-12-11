@@ -7,6 +7,30 @@ import { describe, test } from 'node:test';
 const require = createRequire(import.meta.url);
 const rotation = require('../src/pkjs/rotation.js');
 
+describe('isCurrent', () => {
+  test('its own period, or the next one when it starts within 15 minutes', () => {
+    const late = new Date(2026, 10, 6, 23, 55);
+    assert.equal(rotation.isCurrent('daily:2026-11-06', 'daily', late), true);
+    assert.equal(rotation.isCurrent('daily:2026-11-07', 'daily', late), true);
+    assert.equal(rotation.isCurrent('daily:2026-11-08', 'daily', late), false);
+    assert.equal(rotation.isCurrent('daily:2026-11-05', 'daily', late), false);
+  });
+
+  test('a painting from a later day after the date was set back is not current', () => {
+    const noon = new Date(2026, 10, 6, 12, 0);
+    assert.equal(rotation.isCurrent('daily:2026-11-07', 'daily', noon), false);
+    assert.equal(rotation.isCurrent('daily:2026-11-20', 'daily', noon), false);
+  });
+
+  test('weekly and monthly use their own periods', () => {
+    const sunday = new Date(2026, 10, 15, 23, 50);
+    assert.equal(rotation.isCurrent('weekly:2026-11-16', 'weekly', sunday), true);
+    assert.equal(rotation.isCurrent('weekly:2026-11-09', 'weekly', sunday), true);
+    assert.equal(rotation.isCurrent('monthly:2026-12-01', 'monthly', sunday), false);
+    assert.equal(rotation.isCurrent('monthly:2026-11-01', 'monthly', sunday), true);
+  });
+});
+
 describe('upcoming', () => {
   test('daily: the next days, at local midnight', () => {
     const next = rotation.upcoming('daily', new Date(2026, 11, 30, 15, 0), 3);

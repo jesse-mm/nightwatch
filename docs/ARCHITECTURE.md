@@ -115,9 +115,11 @@ Hello; older watches report 0 and work as before.
 - **Back on the phone.** A Hello whose `ArtId` is a queued painting makes
   that one current (`nw-art`, its look in the settings) and fetches the next.
   If a period starts and the phone sees it first, it sends `QueueShow` instead
-  of the image. A painting from a later period than the phone's own clock
-  counts as current (`rotation.isAfter`), so a watch a few seconds ahead at
-  midnight doesn't make the phone fetch yesterday's again.
+  of the image. A painting of the next period counts as current when that
+  period starts within 15 minutes (`rotation.isCurrent`), so a watch a few
+  seconds ahead at midnight doesn't make the phone fetch yesterday's again. A
+  painting from further ahead, for example after the date was set back by
+  hand, is not current, and the phone fetches the painting for today.
 
 A pinned painting, rotation off, or a painting hung from the settings page
 doesn't use the queue; the paintings sent ahead stay for the periods after
