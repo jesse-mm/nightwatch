@@ -819,9 +819,11 @@ static int queue_find(uint32_t id) {
   return -1;
 }
 
+/* A slot that no stored painting uses and no painting being received writes
+ * to: two paintings in one slot mix their bytes. */
 static int queue_free_slot(void) {
   for (int slot = 0; slot < s_slot_cap; slot++) {
-    bool used = false;
+    bool used = s_incoming.slot == slot;
     for (int i = 0; i < s_queue.count; i++) {
       used = used || s_queue.items[i].slot == slot;
     }
@@ -891,7 +893,8 @@ static bool keep_shown_art(const QueuedArt *leaving, int n) {
   }
   s_keep_slot = -1;
   for (int slot = 0; slot < s_slot_cap && s_keep_slot < 0; slot++) {
-    bool used = false;
+    /* Not the slot a painting from the phone is being written to. */
+    bool used = s_incoming.slot == slot;
     for (int i = 0; i < s_queue.count; i++) {
       used = used || s_queue.items[i].slot == slot;
     }
