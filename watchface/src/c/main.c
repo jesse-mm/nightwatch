@@ -30,6 +30,9 @@
 #define QUEUE_DATA_KEY 1000
 #define QUEUE_SLOT_KEYS 1000
 #define QUEUE_MAX 3
+/* Storage slots: the paintings sent ahead, plus one for the painting on show
+ * when the first of them is hung, so that painting comes round again too. */
+#define QUEUE_SLOTS (QUEUE_MAX + 1)
 /* How long each painting sent ahead stays (QueueEvery): its next one is due
  * at the start of the next day, week or month. 0 = not told (no repeat). */
 typedef enum { EveryNone = 0, EveryDay = 1, EveryWeek = 2, EveryMonth = 3 } QueueEvery;
@@ -130,11 +133,12 @@ typedef struct {
 typedef struct {
   uint8_t count;
   uint8_t every;                /* QueueEvery of the paintings */
-  QueuedArt items[QUEUE_MAX];
+  QueuedArt items[QUEUE_SLOTS];
 } ArtQueue;
 
 static ArtQueue s_queue;
-static uint8_t s_queue_cap;     /* slots this watch can store, 0 = no queue */
+static uint8_t s_queue_cap;     /* paintings the phone may send ahead, 0 = no queue */
+static uint8_t s_slot_cap;      /* storage slots this watch has (QUEUE_SLOTS at most) */
 /* The queued painting being received, written straight to storage. */
 typedef struct {
   int slot;                     /* storage slot; -1 = none */
@@ -240,7 +244,7 @@ static void update_strings(void) {
 /* The ids of the paintings we keep for later, next due first (none: no tuple). */
 static void write_queue_ids(DictionaryIterator *it) {
   if (s_queue.count) {
-    uint32_t ids[QUEUE_MAX];
+    uint32_t ids[QUEUE_SLOTS];
     for (int i = 0; i < s_queue.count; i++) {
       ids[i] = s_queue.items[i].id;
     }
@@ -771,7 +775,7 @@ static uint8_t queue_capacity(void) {
     return 0;
   }
   size_t slots = ((size_t)max - size - 4096) / size;
-  return slots > QUEUE_MAX ? QUEUE_MAX : slots;
+  return slots > QUEUE_SLOTS ? QUEUE_SLOTS : slots;
 }
 
 static uint32_t slot_key(int slot) {
@@ -783,16 +787,17 @@ static void queue_save(void) {
 }
 
 static void queue_load(void) {
-  s_queue_cap = queue_capacity();
+  s_slot_cap = queue_capacity();
+  s_queue_cap = s_slot_cap > QUEUE_MAX ? QUEUE_MAX : s_slot_cap;
   s_queue = (ArtQueue){ 0 };
   if (!s_queue_cap || !persist_exists(QUEUE_META_KEY) ||
       persist_read_data(QUEUE_META_KEY, &s_queue, sizeof(s_queue)) != (int)sizeof(s_queue) ||
-      s_queue.count > s_queue_cap || s_queue.every > EveryMonth) {
+      s_queue.count > s_slot_cap || s_queue.every > EveryMonth) {
     s_queue = (ArtQueue){ 0 };
     return;
   }
   for (int i = 0; i < s_queue.count; i++) {
-    if (s_queue.items[i].slot >= s_queue_cap) {
+    if (s_queue.items[i].slot >= s_slot_cap) {
       s_queue = (ArtQueue){ 0 };
       return;
     }
@@ -815,7 +820,7 @@ static int queue_find(uint32_t id) {
 }
 
 static int queue_free_slot(void) {
-  for (int slot = 0; slot < s_queue_cap; slot++) {
+  for (int slot = 0; slot < s_slot_cap; slot++) {
     bool used = false;
     for (int i = 0; i < s_queue.count; i++) {
       used = used || s_queue.items[i].slot == slot;
@@ -874,10 +879,49 @@ static void queue_repeat(const QueuedArt *items, int n) {
   }
 }
 
+static int s_keep_slot;
+
+/* Copy the painting on show (a whole one, not in the queue and not one of
+ * the `n` paintings in `leaving`) to a free slot, so it comes round again
+ * after the paintings sent ahead. The slot is in s_keep_slot. Returns false
+ * when there is no room, no repeat or nothing to keep. */
+static bool keep_shown_art(const QueuedArt *leaving, int n) {
+  if (s_queue.every == EveryNone || !s_art_ready || !s_art_id || queue_find(s_art_id) >= 0) {
+    return false;
+  }
+  s_keep_slot = -1;
+  for (int slot = 0; slot < s_slot_cap && s_keep_slot < 0; slot++) {
+    bool used = false;
+    for (int i = 0; i < s_queue.count; i++) {
+      used = used || s_queue.items[i].slot == slot;
+    }
+    for (int i = 0; i < n; i++) {
+      used = used || leaving[i].slot == slot || leaving[i].id == s_art_id;
+    }
+    s_keep_slot = used ? -1 : slot;
+  }
+  if (s_keep_slot < 0) {
+    return false;
+  }
+  const uint8_t *data = gbitmap_get_data(s_art);
+  size_t size = art_size();
+  for (size_t offset = 0, key = slot_key(s_keep_slot); offset < size; offset += PERSIST_DATA_MAX_LENGTH, key++) {
+    size_t len = size - offset < PERSIST_DATA_MAX_LENGTH ? size - offset : PERSIST_DATA_MAX_LENGTH;
+    if (persist_write_data(key, data + offset, len) != (int)len) {
+      APP_LOG(APP_LOG_LEVEL_WARNING, "could not keep the painting on show");
+      return false;
+    }
+  }
+  return true;
+}
+
 /* Hang queued painting `index`; it and the ones before it leave the queue and
  * come round again later (queue_repeat). Returns whether it is on show now. */
 static bool queue_show(int index) {
-  QueuedArt shown[QUEUE_MAX];
+  /* all[0]: the painting on show now, if it is kept to come round again;
+   * then the ones that leave the queue (shown = all + 1). */
+  QueuedArt all[QUEUE_SLOTS + 1];
+  QueuedArt *shown = all + 1;
   int n = index + 1;
   memcpy(shown, s_queue.items, n * sizeof(QueuedArt));
   QueuedArt item = shown[index];
@@ -891,6 +935,10 @@ static bool queue_show(int index) {
   save_art();
   uint8_t *data = gbitmap_get_data(s_art);
   size_t size = art_size();
+  int kept = keep_shown_art(shown, n) ? 1 : 0;
+  if (kept) {
+    all[0] = (QueuedArt){ .id = s_art_id, .from = 0, .slot = (uint8_t)s_keep_slot };
+  }
   for (size_t offset = 0, key = slot_key(item.slot); offset < size; offset += PERSIST_DATA_MAX_LENGTH, key++) {
     size_t len = size - offset < PERSIST_DATA_MAX_LENGTH ? size - offset : PERSIST_DATA_MAX_LENGTH;
     if (persist_read_data(key, data + offset, len) != (int)len) {
@@ -910,7 +958,7 @@ static bool queue_show(int index) {
       return false;
     }
   }
-  queue_repeat(shown, n);
+  queue_repeat(all + 1 - kept, n + kept);
   s_expected = 0; /* replaces any painting still arriving */
   APP_LOG(APP_LOG_LEVEL_INFO, "hung queued painting %lu, %d queued", (unsigned long)item.id, s_queue.count);
   s_art_id = item.id;

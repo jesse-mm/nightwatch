@@ -173,12 +173,14 @@ start again at its first painting instead.
 
 Decision: A painting that the watch shows stays in its storage slot. The watch
 plans it again after the last painting that it keeps, so the stored paintings
-come round in turn. The phone sends the rotation in `QueueEvery`, and the watch
+come round in turn. Before the first painting sent ahead replaces the painting
+on show, the watch copies that painting to a fourth slot, so it comes round
+too. The phone sends the rotation in `QueueEvery`, and the watch
 computes the next period start itself. When the phone is back, it drops the
 again-planned paintings with `QueueKeep` and sends new ones.
 
-Consequences: A watch away from the phone repeats up to 3 paintings instead of
-one. There is one more message key (`QueueEvery`). The watch's RAM use does not
-change, because the new fields fit in struct padding. Storage use does not
-change, because the slots were already reserved.
+Consequences: A watch away from the phone repeats up to 4 paintings instead of
+one. There is one more message key (`QueueEvery`). `ArtQueue` grows from 40 B
+to 52 B. The watch stores one more bitmap (45,600 B on emery, 67,600 B on
+gabbro) and writes it once per period, when a painting sent ahead is hung.
 
