@@ -21,6 +21,21 @@
  * Round 2 and 2 Duo; 4 KB on older watches, too little for a painting). */
 #define ART_META_KEY 2
 #define ART_DATA_KEY 100
+/* Paintings the phone sends ahead of time, each with the time it is due, so
+ * the next one is hung on time even when the phone is away. QUEUE_META_KEY
+ * holds the list (ArtQueue); slot i's bytes are in PERSIST_DATA_MAX_LENGTH
+ * pieces from QUEUE_DATA_KEY + i * QUEUE_SLOT_KEYS. Only where an app may
+ * store enough (see queue_capacity). */
+#define QUEUE_META_KEY 3
+#define QUEUE_DATA_KEY 1000
+#define QUEUE_SLOT_KEYS 1000
+#define QUEUE_MAX 3
+/* Storage slots: the paintings sent ahead, plus one for the painting on show
+ * when the first of them is hung, so that painting comes round again too. */
+#define QUEUE_SLOTS (QUEUE_MAX + 1)
+/* How long each painting sent ahead stays (QueueEvery): its next one is due
+ * at the start of the next day, week or month. 0 = not told (no repeat). */
+typedef enum { EveryNone = 0, EveryDay = 1, EveryWeek = 2, EveryMonth = 3 } QueueEvery;
 /* How long a flick shows the time is a setting: 1..REVEAL_MAX_MIN minutes. */
 #define REVEAL_MAX_MIN 60
 /* The revealed time fades in and out in this many frames. */
@@ -104,6 +119,39 @@ typedef struct {
   uint32_t id;
   uint32_t size;
 } ArtMeta;
+
+/* A painting waiting in storage: its id, when it is due (Unix time) and its
+ * storage slot. Kept sorted by `from`, so the first is the next one due.
+ * `again`: shown before and planned again by the watch (see queue_repeat). */
+typedef struct {
+  uint32_t id;
+  int32_t from;
+  uint8_t slot;
+  uint8_t again;
+} QueuedArt;
+
+typedef struct {
+  uint8_t count;
+  uint8_t every;                /* QueueEvery of the paintings */
+  QueuedArt items[QUEUE_SLOTS];
+} ArtQueue;
+
+static ArtQueue s_queue;
+static uint8_t s_queue_cap;     /* paintings the phone may send ahead, 0 = no queue */
+static uint8_t s_slot_cap;      /* storage slots this watch has (QUEUE_SLOTS at most) */
+/* The queued painting being received, written straight to storage. */
+typedef struct {
+  int slot;                     /* storage slot; -1 = none */
+  uint32_t id;
+  int32_t from;                 /* when it is due (Unix time) */
+  uint8_t every;                /* QueueEvery */
+  uint32_t size;
+  uint32_t next;                /* next byte expected (chunks come in order) */
+} IncomingArt;
+
+static IncomingArt s_incoming = { .slot = -1 };
+static uint32_t s_report_id;    /* the painting the next QueueReport answers for */
+static int s_report_tries;
 
 static bool s_revealed;         /* shown, or fading in or out */
 static AppTimer *s_reveal_timer;
@@ -193,6 +241,17 @@ static void update_strings(void) {
 
 /* --------------------------------------------------------------- messaging */
 
+/* The ids of the paintings we keep for later, next due first (none: no tuple). */
+static void write_queue_ids(DictionaryIterator *it) {
+  if (s_queue.count) {
+    uint32_t ids[QUEUE_SLOTS];
+    for (int i = 0; i < s_queue.count; i++) {
+      ids[i] = s_queue.items[i].id;
+    }
+    dict_write_data(it, MESSAGE_KEY_QueueIds, (const uint8_t *)ids, s_queue.count * sizeof(uint32_t));
+  }
+}
+
 static void send_hello(int32_t reason) {
   DictionaryIterator *it;
   if (app_message_outbox_begin(&it) != APP_MSG_OK) {
@@ -209,6 +268,9 @@ static void send_hello(int32_t reason) {
   /* The painting we already show (restored from storage): the phone skips
    * sending it again when it would send the same one. */
   dict_write_int32(it, MESSAGE_KEY_ArtId, (int32_t)s_art_id);
+  /* Room for paintings sent ahead, and the ones we have (next due first). */
+  dict_write_int32(it, MESSAGE_KEY_QueueCap, s_queue_cap);
+  write_queue_ids(it);
   app_message_outbox_send();
 }
 
@@ -216,7 +278,36 @@ static void hello_retry(void *data) {
   send_hello(1);
 }
 
+static void queue_report_retry(void *data);
+
+/* After a painting sent ahead (s_report_id), tell the phone which paintings
+ * we keep now: it counts a painting as stored only when it is in this list. */
+static void send_queue_report(void) {
+  DictionaryIterator *it;
+  if (app_message_outbox_begin(&it) != APP_MSG_OK) {
+    /* Busy (e.g. a Hello on its way): try again shortly. */
+    if (s_report_tries++ < HELLO_RETRIES) {
+      app_timer_register(500 * s_report_tries, queue_report_retry, NULL);
+    }
+    return;
+  }
+  dict_write_int32(it, MESSAGE_KEY_QueueReport, s_queue.count);
+  dict_write_int32(it, MESSAGE_KEY_ArtId, (int32_t)s_report_id);
+  write_queue_ids(it);
+  app_message_outbox_send();
+}
+
+static void queue_report_retry(void *data) {
+  send_queue_report();
+}
+
 static void outbox_failed(DictionaryIterator *it, AppMessageResult reason, void *ctx) {
+  if (dict_find(it, MESSAGE_KEY_QueueReport)) {
+    if (s_report_tries++ < HELLO_RETRIES) {
+      app_timer_register(500 * s_report_tries, queue_report_retry, NULL);
+    }
+    return;
+  }
   /* The phone side may not be running yet; it also pings us when it is ready. */
   if (s_hello_tries++ < HELLO_RETRIES) {
     app_timer_register(1000 * s_hello_tries, hello_retry, NULL);
@@ -303,6 +394,8 @@ static void handle_image(DictionaryIterator *iter) {
   }
 }
 
+static void handle_queue(DictionaryIterator *iter);
+
 static bool read_int(DictionaryIterator *iter, uint32_t key, int32_t *out) {
   Tuple *t = dict_find(iter, key);
   if (!t) {
@@ -349,6 +442,7 @@ static void inbox_received(DictionaryIterator *iter, void *ctx) {
   }
 
   handle_image(iter);
+  handle_queue(iter);
 }
 
 /* ---------------------------------------------------------------- gestures */
@@ -600,11 +694,15 @@ static void text_update(Layer *layer, GContext *ctx) {
   }
 }
 
+static bool queue_advance(void);
+
 static void tick_handler(struct tm *t, TimeUnits changed) {
   update_strings();
   layer_mark_dirty(s_text_layer);
-  if (changed & DAY_UNIT) {
-    send_hello(2);  /* new day → the phone hangs a new painting */
+  /* A painting sent ahead is due: hang it ourselves, phone or not. */
+  bool hung = queue_advance();
+  if (hung || (changed & DAY_UNIT)) {
+    send_hello(2);  /* new day → the phone hangs a new painting (or learns ours) */
   }
 }
 
@@ -667,6 +765,353 @@ static void restore_art(void) {
   s_art_ready = true;
 }
 
+/* ------------------------------------------------------------------- queue */
+
+/* How many paintings fit in storage besides the one shown (and the settings). */
+static uint8_t queue_capacity(void) {
+  size_t size = art_size();
+  int max = persist_get_max_size();
+  if (!s_art || !size || max < (int)(2 * size + 4096)) {
+    return 0;
+  }
+  size_t slots = ((size_t)max - size - 4096) / size;
+  return slots > QUEUE_SLOTS ? QUEUE_SLOTS : slots;
+}
+
+static uint32_t slot_key(int slot) {
+  return QUEUE_DATA_KEY + (uint32_t)slot * QUEUE_SLOT_KEYS;
+}
+
+static void queue_save(void) {
+  persist_write_data(QUEUE_META_KEY, &s_queue, sizeof(s_queue));
+}
+
+static void queue_load(void) {
+  s_slot_cap = queue_capacity();
+  s_queue_cap = s_slot_cap > QUEUE_MAX ? QUEUE_MAX : s_slot_cap;
+  s_queue = (ArtQueue){ 0 };
+  if (!s_queue_cap || !persist_exists(QUEUE_META_KEY) ||
+      persist_read_data(QUEUE_META_KEY, &s_queue, sizeof(s_queue)) != (int)sizeof(s_queue) ||
+      s_queue.count > s_slot_cap || s_queue.every > EveryMonth) {
+    s_queue = (ArtQueue){ 0 };
+    return;
+  }
+  for (int i = 0; i < s_queue.count; i++) {
+    if (s_queue.items[i].slot >= s_slot_cap) {
+      s_queue = (ArtQueue){ 0 };
+      return;
+    }
+  }
+}
+
+/* Drop items [from, to) from the list. */
+static void queue_remove(int from, int to) {
+  memmove(&s_queue.items[from], &s_queue.items[to], (s_queue.count - to) * sizeof(QueuedArt));
+  s_queue.count -= to - from;
+}
+
+static int queue_find(uint32_t id) {
+  for (int i = 0; i < s_queue.count; i++) {
+    if (s_queue.items[i].id == id) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* A slot that no stored painting uses and no painting being received writes
+ * to: two paintings in one slot mix their bytes. */
+static int queue_free_slot(void) {
+  for (int slot = 0; slot < s_slot_cap; slot++) {
+    bool used = s_incoming.slot == slot;
+    for (int i = 0; i < s_queue.count; i++) {
+      used = used || s_queue.items[i].slot == slot;
+    }
+    if (!used) {
+      return slot;
+    }
+  }
+  return -1;
+}
+
+static void queue_insert(uint32_t id, int32_t from, uint8_t slot, bool again);
+
+/* Local midnight at the start of the period after the one starting at `from`. */
+static time_t next_period(time_t from, uint8_t every) {
+  struct tm t = *localtime(&from);
+  t.tm_hour = 0;
+  t.tm_min = 0;
+  t.tm_sec = 0;
+  if (every == EveryMonth) {
+    t.tm_mon += 1;
+    t.tm_mday = 1;
+  } else {
+    t.tm_mday += every == EveryWeek ? 7 : 1;
+  }
+  t.tm_isdst = -1;
+  return mktime(&t);
+}
+
+/* Plan paintings that were on show again, in their order, after the last one
+ * still to come and after now. So a watch away from the phone shows its
+ * paintings in turn and never runs out. The phone drops them (QueueKeep) and
+ * sends new ones when it is back. */
+static void queue_repeat(const QueuedArt *items, int n) {
+  if (s_queue.every == EveryNone) {
+    return;
+  }
+  time_t now = time(NULL);
+  time_t after = 0;
+  for (int i = 0; i < n; i++) {
+    after = items[i].from > after ? items[i].from : after;
+  }
+  for (int i = 0; i < s_queue.count; i++) {
+    after = s_queue.items[i].from > after ? s_queue.items[i].from : after;
+  }
+  for (int i = 0; i < n; i++) {
+    /* At most a few years of days after a long time off: never a hang. */
+    int steps = 0;
+    do {
+      after = next_period(after, s_queue.every);
+    } while (after <= now && after > 0 && ++steps < 2000);
+    if (after <= now) {
+      return;
+    }
+    queue_insert(items[i].id, (int32_t)after, items[i].slot, true);
+  }
+}
+
+static int s_keep_slot;
+
+/* Copy the painting on show (a whole one, not in the queue and not one of
+ * the `n` paintings in `leaving`) to a free slot, so it comes round again
+ * after the paintings sent ahead. The slot is in s_keep_slot. Returns false
+ * when there is no room, no repeat or nothing to keep. */
+static bool keep_shown_art(const QueuedArt *leaving, int n) {
+  if (s_queue.every == EveryNone || !s_art_ready || !s_art_id || queue_find(s_art_id) >= 0) {
+    return false;
+  }
+  s_keep_slot = -1;
+  for (int slot = 0; slot < s_slot_cap && s_keep_slot < 0; slot++) {
+    /* Not the slot a painting from the phone is being written to. */
+    bool used = s_incoming.slot == slot;
+    for (int i = 0; i < s_queue.count; i++) {
+      used = used || s_queue.items[i].slot == slot;
+    }
+    for (int i = 0; i < n; i++) {
+      used = used || leaving[i].slot == slot || leaving[i].id == s_art_id;
+    }
+    s_keep_slot = used ? -1 : slot;
+  }
+  if (s_keep_slot < 0) {
+    return false;
+  }
+  const uint8_t *data = gbitmap_get_data(s_art);
+  size_t size = art_size();
+  for (size_t offset = 0, key = slot_key(s_keep_slot); offset < size; offset += PERSIST_DATA_MAX_LENGTH, key++) {
+    size_t len = size - offset < PERSIST_DATA_MAX_LENGTH ? size - offset : PERSIST_DATA_MAX_LENGTH;
+    if (persist_write_data(key, data + offset, len) != (int)len) {
+      APP_LOG(APP_LOG_LEVEL_WARNING, "could not keep the painting on show");
+      return false;
+    }
+  }
+  return true;
+}
+
+/* Hang queued painting `index`; it and the ones before it leave the queue and
+ * come round again later (queue_repeat). Returns whether it is on show now. */
+static bool queue_show(int index) {
+  /* all[0]: the painting on show now, if it is kept to come round again;
+   * then the ones that leave the queue (shown = all + 1). */
+  QueuedArt all[QUEUE_SLOTS + 1];
+  QueuedArt *shown = all + 1;
+  int n = index + 1;
+  memcpy(shown, s_queue.items, n * sizeof(QueuedArt));
+  QueuedArt item = shown[index];
+  queue_remove(0, n);
+  queue_save();
+  if (!s_art) {
+    return false;
+  }
+  /* Keep the painting on show first: a slot that can't be read is only found
+   * out after it has overwritten part of the bitmap. */
+  save_art();
+  uint8_t *data = gbitmap_get_data(s_art);
+  size_t size = art_size();
+  int kept = keep_shown_art(shown, n) ? 1 : 0;
+  if (kept) {
+    all[0] = (QueuedArt){ .id = s_art_id, .from = 0, .slot = (uint8_t)s_keep_slot };
+  }
+  for (size_t offset = 0, key = slot_key(item.slot); offset < size; offset += PERSIST_DATA_MAX_LENGTH, key++) {
+    size_t len = size - offset < PERSIST_DATA_MAX_LENGTH ? size - offset : PERSIST_DATA_MAX_LENGTH;
+    if (persist_read_data(key, data + offset, len) != (int)len) {
+      /* Unreadable: show the painting we had again (or the time on black);
+       * the phone sends a new one when it can. The broken one goes, the
+       * ones skipped before it come round again. */
+      APP_LOG(APP_LOG_LEVEL_WARNING, "queued painting unreadable at %u", (unsigned)offset);
+      queue_repeat(shown, index);
+      s_art_id = 0;
+      s_art_ready = false;
+      memset(data, 0xC0, size);
+      restore_art();
+      if (s_art_layer) {
+        layer_mark_dirty(s_art_layer);
+        layer_mark_dirty(s_text_layer);
+      }
+      return false;
+    }
+  }
+  queue_repeat(all + 1 - kept, n + kept);
+  s_expected = 0; /* replaces any painting still arriving */
+  APP_LOG(APP_LOG_LEVEL_INFO, "hung queued painting %lu, %d queued", (unsigned long)item.id, s_queue.count);
+  s_art_id = item.id;
+  s_art_ready = true;
+  s_art_unsaved = true;
+  /* Keep it right away (once a period), so a restart can't bring back the
+   * painting before it. */
+  save_art();
+  if (s_art_layer) {
+    layer_mark_dirty(s_art_layer);
+    layer_mark_dirty(s_text_layer);
+  }
+  return true;
+}
+
+/* Hang the latest queued painting that is due. Returns whether one was hung
+ * (an unreadable one is dropped: the phone learns at the next Hello). */
+static bool queue_advance(void) {
+  time_t now = time(NULL);
+  int due = -1;
+  for (int i = 0; i < s_queue.count && s_queue.items[i].from <= now; i++) {
+    due = i;
+  }
+  if (due < 0) {
+    return false;
+  }
+  return queue_show(due);
+}
+
+static void queue_insert(uint32_t id, int32_t from, uint8_t slot, bool again) {
+  int i = s_queue.count;
+  while (i > 0 && s_queue.items[i - 1].from > from) {
+    s_queue.items[i] = s_queue.items[i - 1];
+    i--;
+  }
+  s_queue.items[i] = (QueuedArt){ .id = id, .from = from, .slot = slot, .again = again };
+  s_queue.count++;
+  queue_save();
+}
+
+static void handle_queue(DictionaryIterator *iter) {
+  Tuple *t;
+  uint32_t total = art_size();
+
+  /* The paintings the phone still wants queued; the rest go. */
+  if ((t = dict_find(iter, MESSAGE_KEY_QueueKeep))) {
+    uint32_t keep[QUEUE_MAX * 2];
+    int n = t->length / sizeof(uint32_t);
+    n = n > (int)ARRAY_LENGTH(keep) ? (int)ARRAY_LENGTH(keep) : n;
+    memcpy(keep, t->value->data, n * sizeof(uint32_t));
+    bool changed = false;
+    for (int i = s_queue.count - 1; i >= 0; i--) {
+      bool wanted = false;
+      for (int k = 0; k < n; k++) {
+        wanted = wanted || keep[k] == s_queue.items[i].id;
+      }
+      if (!wanted) {
+        queue_remove(i, i + 1);
+        changed = true;
+      }
+    }
+    if (changed) {
+      queue_save();
+    }
+  }
+
+  if ((t = dict_find(iter, MESSAGE_KEY_QueueBegin))) {
+    Tuple *id = dict_find(iter, MESSAGE_KEY_ArtId);
+    Tuple *from = dict_find(iter, MESSAGE_KEY_QueueFrom);
+    Tuple *every = dict_find(iter, MESSAGE_KEY_QueueEvery);
+    s_incoming.slot = -1;
+    bool usable = t->value->uint32 == total && id && from && id->value->uint32 != s_art_id;
+    /* A new painting from the phone wins over one planned again by the watch:
+     * the same one (its time may differ), or else the last one due. */
+    int known = usable ? queue_find(id->value->uint32) : -1;
+    if (known >= 0 && s_queue.items[known].again) {
+      queue_remove(known, known + 1);
+      queue_save();
+    }
+    for (int i = s_queue.count - 1; usable && queue_free_slot() < 0 && i >= 0; i--) {
+      if (s_queue.items[i].again) {
+        queue_remove(i, i + 1);
+        queue_save();
+      }
+    }
+    /* Not one we show or keep already. */
+    if (usable && queue_find(id->value->uint32) < 0) {
+      s_incoming.slot = queue_free_slot();
+      s_incoming.id = id->value->uint32;
+      s_incoming.from = from->value->int32;
+      s_incoming.every = every && every->value->int32 > 0 && every->value->int32 <= EveryMonth
+                           ? (uint8_t)every->value->int32 : EveryNone;
+      s_incoming.size = total;
+      s_incoming.next = 0;
+    }
+    if (s_incoming.slot < 0) {
+      APP_LOG(APP_LOG_LEVEL_WARNING, "not queueing painting (%lu bytes, %d queued)",
+              (unsigned long)t->value->uint32, s_queue.count);
+    }
+  }
+
+  /* Chunks come in order, PERSIST_DATA_MAX_LENGTH-aligned: straight to storage. */
+  if ((t = dict_find(iter, MESSAGE_KEY_QueueChunk)) && s_incoming.slot >= 0) {
+    Tuple *o = dict_find(iter, MESSAGE_KEY_ImgOffset);
+    uint32_t offset = o ? o->value->uint32 : s_incoming.next;
+    uint32_t len = t->length;
+    if (offset < s_incoming.next) {
+      /* Sent again: we have it. */
+    } else if (offset != s_incoming.next || offset % PERSIST_DATA_MAX_LENGTH || offset + len > s_incoming.size) {
+      APP_LOG(APP_LOG_LEVEL_WARNING, "queued painting: unexpected chunk at %lu", (unsigned long)offset);
+      s_incoming.slot = -1;
+    } else {
+      uint32_t key = slot_key(s_incoming.slot) + offset / PERSIST_DATA_MAX_LENGTH;
+      for (uint32_t done = 0; done < len; done += PERSIST_DATA_MAX_LENGTH, key++) {
+        uint32_t n = len - done < PERSIST_DATA_MAX_LENGTH ? len - done : PERSIST_DATA_MAX_LENGTH;
+        if (persist_write_data(key, t->value->data + done, n) != (int)n) {
+          APP_LOG(APP_LOG_LEVEL_WARNING, "could not store the queued painting");
+          s_incoming.slot = -1;
+          return;
+        }
+      }
+      s_incoming.next = offset + len;
+    }
+  }
+
+  if (dict_find(iter, MESSAGE_KEY_QueueEnd)) {
+    Tuple *id = dict_find(iter, MESSAGE_KEY_ArtId);
+    if (s_incoming.slot >= 0 && s_incoming.next == s_incoming.size && queue_find(s_incoming.id) < 0) {
+      s_queue.every = s_incoming.every;
+      queue_insert(s_incoming.id, s_incoming.from, s_incoming.slot, false);
+      APP_LOG(APP_LOG_LEVEL_INFO, "queued painting %lu (due %ld), %d queued",
+              (unsigned long)s_incoming.id, (long)s_incoming.from, s_queue.count);
+    }
+    s_incoming.slot = -1;
+    /* Stored or not, the phone learns what we keep. */
+    s_report_id = id ? id->value->uint32 : 0;
+    s_report_tries = 0;
+    send_queue_report();
+  }
+
+  /* The phone hangs a queued painting (e.g. its period began while we were
+   * away from the watchface). */
+  if ((t = dict_find(iter, MESSAGE_KEY_QueueShow))) {
+    int i = queue_find(t->value->uint32);
+    if (i >= 0) {
+      queue_show(i);
+    }
+  }
+}
+
 /* ------------------------------------------------------------------ window */
 
 static void window_load(Window *window) {
@@ -682,6 +1127,7 @@ static void window_load(Window *window) {
            (size_t)s_stride * s_screen.h);
     restore_art();
   }
+  queue_load();
 
   s_art_layer = layer_create(bounds);
   layer_set_update_proc(s_art_layer, art_update);
@@ -713,6 +1159,8 @@ static void init(void) {
     .unload = window_unload,
   });
   window_stack_push(s_window, false);
+  /* Hang a painting sent ahead whose time came while the face wasn't running. */
+  queue_advance();
 
   update_strings();
   tick_timer_service_subscribe(MINUTE_UNIT | DAY_UNIT, tick_handler);

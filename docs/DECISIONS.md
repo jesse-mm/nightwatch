@@ -131,3 +131,56 @@ as a Worker with static assets. The Worker has no code of our own.
 
 Consequences: A deploy needs a machine with the catalog and a wrangler login.
 Any other static host works too.
+
+## DEC-008: The watch keeps the next paintings
+
+- Date: 2026-12-01
+- Status: Accepted
+- Links: fdbccb6, [ARCHITECTURE.md](ARCHITECTURE.md#paintings-sent-ahead)
+
+Context: Before this decision, the phone sent each new painting when its
+period started. If the phone was away at midnight, the watch kept the old
+painting. Pebble Time 2 and Round 2 have 1 MB of app storage, which can hold
+more than one painting.
+
+Decision: The phone sends up to 3 paintings for the next periods ahead of
+time, each with the time when it is due. The watch writes each chunk directly
+into storage and hangs the next painting itself when it is due. The phone
+adopts the painting that the watch hung when it reconnects. The watch reports
+its room in `QueueCap`. If the room is less than two paintings and 4 KB, the
+watch reports 0 and works as before.
+
+Consequences: Emery and gabbro get a new painting without the phone. Each
+queued painting uses one bitmap of storage (45,600 B on emery, 67,600 B on
+gabbro). Basalt and chalk do not have enough storage, so they still need the
+phone for each new painting. The protocol has nine new message keys
+(`QueueCap` to `QueueReport`), and Hello carries up to 3 more ids. The phone
+keeps a copy of each queued crop (about 270 KB per painting on gabbro). The phone
+downloads each crop earlier, but it still downloads one crop per painting
+(P7). A pinned painting, rotation off and a painting hung from the settings
+page do not use the queue.
+
+## DEC-009: The watch shows its stored paintings again when the phone is away
+
+- Date: 2026-12-06
+- Status: Accepted
+- Links: [ARCHITECTURE.md](ARCHITECTURE.md#paintings-sent-ahead), DEC-008
+
+Context: With DEC-008, the watch drops each painting sent ahead after it shows
+it. If the phone stays away for longer than the queue lasts, the watch keeps
+the last painting for every period after it. The user asked for the queue to
+start again at its first painting instead.
+
+Decision: A painting that the watch shows stays in its storage slot. The watch
+plans it again after the last painting that it keeps, so the stored paintings
+come round in turn. Before the first painting sent ahead replaces the painting
+on show, the watch copies that painting to a fourth slot, so it comes round
+too. The phone sends the rotation in `QueueEvery`, and the watch
+computes the next period start itself. When the phone is back, it drops the
+again-planned paintings with `QueueKeep` and sends new ones.
+
+Consequences: A watch away from the phone repeats up to 4 paintings instead of
+one. There is one more message key (`QueueEvery`). `ArtQueue` grows from 40 B
+to 52 B. The watch stores one more bitmap (45,600 B on emery, 67,600 B on
+gabbro) and writes it once per period, when a painting sent ahead is hung.
+
