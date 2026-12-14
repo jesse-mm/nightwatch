@@ -42,4 +42,4 @@ rules:
     - Include a task to run npm run lint and npm test.
     - For watch-side changes, include a task to build and check each platform in the emulator (see AGENTS.md).
     - Record implementation findings and rollout notes in the change's design.md (Findings / Rollout log) rather than a separate doc.
-    - End with a task to link "Design and history: <archived design.md path>" under the Purpose of every new main spec after archiving.
+    - 'End with a task to link "Design and history: <archived design.md path>" under the Purpose of every new main spec after archiving.'
