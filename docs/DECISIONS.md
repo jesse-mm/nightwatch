@@ -184,3 +184,25 @@ one. There is one more message key (`QueueEvery`). `ArtQueue` grows from 40 B
 to 52 B. The watch stores one more bitmap (45,600 B on emery, 67,600 B on
 gabbro) and writes it once per period, when a painting sent ahead is hung.
 
+## DEC-010: The open settings page sends drafts; only Save stores them
+
+- Date: 2026-12-24
+- Status: Accepted
+- Links: OpenSpec change `live-settings-sync` (design.md),
+  [ARCHITECTURE.md](ARCHITECTURE.md#live-changes-from-the-settings-page-livejs-draftjs)
+
+Context: The watch changed only after Save, when the page was closed already.
+Colors look different on the real screen, so users had to save, look and open
+the page again. The Pebble phone app now lets an open settings page and the
+phone code exchange messages.
+
+Decision: The hosted page sends each change to the phone as a complete draft. The
+watch shows the draft, and the phone keeps it in memory only. Save stores it
+through the existing close path. Cancel, or a page that stops for 20 seconds,
+puts the saved state back. We do not use a bundled `configPage`, because it
+needs permissions and a new app for each page change.
+
+Consequences: Browsing uses more Bluetooth, battery and Rijksmuseum requests than
+before. Wait times, one download at a time and a small crop cache limit this
+(P7). Older phone apps and watchfaces keep the old behavior. If the phone goes
+away during a draft, the watch shows the draft until they connect again.

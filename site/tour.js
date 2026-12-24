@@ -20,8 +20,14 @@
     { target: '#g-look', until: '[aria-labelledby=g-look] > .row', key: 'look' },
     { target: '#g-rotation', until: '[aria-labelledby=g-rotation] > .row', key: 'rotation' },
     { target: '#g-datetime', until: '[aria-labelledby=g-datetime] > .row', key: 'datetime' },
-    { target: '#save', key: 'save' },
+    { target: '#savebar', key: 'save', live: true },
   ];
+
+  /** The card's text; `live` steps say something else when the watch follows the page. */
+  function bodyOf(step) {
+    const live = step.live && document.documentElement.classList.contains('live');
+    return t(`tour.${step.key}.${live ? 'bodyLive' : 'body'}`);
+  }
 
   /** The step's area on screen: its element, down to `until` if given. */
   function area(step) {
@@ -148,7 +154,7 @@
     const step = steps[index];
     card.querySelector('#tour-count').textContent = t('tour.count', { n: index + 1, total: steps.length });
     card.querySelector('#tour-title').textContent = t(`tour.${step.key}.title`);
-    card.querySelector('#tour-body').textContent = t(`tour.${step.key}.body`);
+    card.querySelector('#tour-body').textContent = bodyOf(step);
     card.querySelector('#tour-back').hidden = index === 0;
     card.querySelector('#tour-skip').hidden = index === steps.length - 1;
     card.querySelector('#tour-next').textContent = t(index === steps.length - 1 ? 'tour.done' : 'tour.next');
@@ -156,7 +162,7 @@
     // The save bar is always in view. Groups scroll up to just below the
     // mini preview, leaving room for the card; the rest to the middle.
     const r = area(step.scrollTo ? { target: step.scrollTo } : step);
-    if (r && step.target !== '#save') {
+    if (r && step.target !== '#savebar') {
       const top = step.until || step.scrollTo
         ? window.scrollY + r.top - topInset()
         : window.scrollY + r.top - (window.innerHeight - r.height) / 2;

@@ -363,7 +363,9 @@
     <p class="viewer-hint" id="viewer-hint" data-i18n="viewer.hint">Pinch or scroll to zoom, drag to move. The map in the corner shows where you are.</p>
   </dialog>
 
-  <div class="savebar">
+  <div class="savebar" id="savebar">
+    <p class="live-status" id="live-status" role="status" hidden></p>
+    <button type="button" class="cancel" id="cancel" data-i18n="cancel.button">Cancel</button>
     <button type="button" class="save" id="save" data-i18n="save.button">Save to watch</button>
   </div>
 
@@ -371,6 +373,7 @@
   <script src="render.js"></script>
   <script src="looks.js"></script>
   <script src="catalog.js"></script>
+  <script src="live.js"></script>
   <!-- ICU MessageFormat for the translations (FormatJS intl-messageformat 11.2.0, BSD-3-Clause). -->
   <script src="vendor/intl-messageformat-11.2.0.iife.js"></script>
   <script src="i18n.js"></script>
