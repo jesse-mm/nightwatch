@@ -8,7 +8,8 @@
  *     and keep it in localStorage so relaunching the face is instant and works
  *     offline.
  *  3. Stream the bytes to the watch in chunks.
- *  4. Open the custom settings page and forward the choices to the watch.
+ *  4. Open the custom settings page and forward the choices to the watch: live
+ *     while the page is open (draft.js), and for good when it is saved.
  *
  * Written in ES5 on purpose: the PebbleKit JS runtime is not a modern browser.
  */
@@ -21,6 +22,7 @@ var looks = require('./looks');
 var settingsLib = require('./settings');
 var png = require('./png');
 var Catalog = require('./catalog');
+var drafts = require('./draft');
 // Where the settings page and the catalog files are hosted (static files; no
 // server of our own): SETTINGS_URL/ and SETTINGS_URL/catalog/.
 var PAGE_URL = CONFIG.SETTINGS_URL;
@@ -59,6 +61,8 @@ var unconfirmed = [];
 // Paintings the watch could not store since the last Hello: a safety stop,
 // never a loop of sending them again.
 var storeFailures = 0;
+// The settings changed while a painting was downloading: look again after it.
+var ensureAfterFetch = false;
 var prefetching = false;
 // A painting became due during a download ahead: look again when it is done
 // (one download at a time).
@@ -68,6 +72,22 @@ var prefetches = 0;
 var retryTimer = null;
 var retryCount = 0;
 var RETRY_MINUTES = [2, 5, 15, 30];
+
+// Unsaved changes of the open settings page. While there are any, the watch
+// shows them, and nothing of the saved state is sent (see "live changes").
+var draft = drafts.create({ onDraft: showDraft, onEnd: restoreSaved, onAlive: retryDraft });
+// Id of the draft painting last sent; 0 = none.
+var draftArtId = 0;
+// "<painting>|<crop>" that could not be downloaded for the draft.
+var draftFailed = null;
+var draftStatus = ''; // the last status the page got
+// The watch did not take a message: what it shows is not what we think.
+var unreachable = false;
+var repairTimer = null;
+var repairs = 0;
+var REPAIR_SECONDS = [30, 60, 120, 300, 600];
+// The settings message on its way to the watch, or there already.
+var watchSettings = null;
 
 // ------------------------------------------------------------------ storage
 
@@ -195,7 +215,8 @@ function pump() {
   if (sending) {
     return;
   }
-  var list = queue.length ? queue : background;
+  // Paintings sent ahead wait until the settings page is saved or cancelled.
+  var list = queue.length || draft.active() ? queue : background;
   if (list.length === 0) {
     return;
   }
@@ -207,6 +228,7 @@ function pump() {
     if (item.onDone) {
       item.onDone();
     }
+    reportDraft();
     pump();
   }, function () {
     sending = false;
@@ -214,13 +236,67 @@ function pump() {
     if (item.tries > 5) {
       console.log('Giving up on message after 5 tries');
       drop(item);
+      gaveUp(item);
     }
     setTimeout(pump, 250 * item.tries);
   });
 }
 
+/** The parts of a painting on its way to the screen (not one sent ahead). */
+function isImage(item) {
+  return item.message.ImgBegin !== undefined || item.message.ImgChunk !== undefined ||
+    item.message.ImgEnd !== undefined;
+}
+
+/**
+ * The watch did not take a message. Forget what we think it shows, so the
+ * next change sends everything again, and repair it later: an open settings
+ * page asks again by itself (retryDraft); otherwise we ask for a Hello.
+ */
+function gaveUp(item) {
+  if (isImage(item)) {
+    // The rest of a painting with a hole in it is no use.
+    queue = queue.filter(function (other) {
+      return !isImage(other);
+    });
+    watchArtId = 0;
+  } else if (item.message.ShowTime !== undefined) {
+    watchSettings = null;
+  } else if (item.message.PhoneReady === undefined) {
+    return;
+  }
+  unreachable = true;
+  reportDraft();
+  scheduleRepair();
+}
+
+function scheduleRepair() {
+  if (repairTimer || draft.active() || repairs >= REPAIR_SECONDS.length) {
+    return;
+  }
+  repairTimer = setTimeout(function () {
+    repairTimer = null;
+    if (!draft.active()) {
+      enqueue({ PhoneReady: 1 });
+    }
+  }, REPAIR_SECONDS[repairs] * 1000);
+  repairs += 1;
+}
+
 function sendSettings(s) {
-  enqueue({
+  var message = settingsMessage(s);
+  // Only the latest settings matter.
+  queue = queue.filter(function (item) {
+    return item.message.ShowTime === undefined;
+  });
+  watchSettings = JSON.stringify(message);
+  // Small, so it goes before the rest of a painting.
+  queue.unshift({ message: message, tries: 0 });
+  pump();
+}
+
+function settingsMessage(s) {
+  return {
     ShowTime: s.showTime ? 1 : 0,
     ClockMode: s.clockMode === '12' ? 1 : (s.clockMode === '24' ? 2 : 0),
     HideAmPm: s.hideAmPm ? 1 : 0,
@@ -234,7 +310,7 @@ function sendSettings(s) {
     TimeSize: Math.max(0, ['s', 'm', 'l'].indexOf(s.timeSize)),
     // The text sits inside a painting frame, on the painting.
     TextInset: watch ? render.frameBorder(s.frame, watch.w, watch.h) : 0
-  });
+  };
 }
 
 /** Row * 3 + column. Round screens are always centered; "auto" is the right on others. */
@@ -262,7 +338,11 @@ function artId(bytes) {
   return (h | 0) || 1;
 }
 
-function sendImage(bytes) {
+/**
+ * Show a painting on the watch. For a draft (`always`) never by QueueShow: the
+ * watch would drop the paintings sent ahead, and Cancel has to keep them.
+ */
+function sendImage(bytes, always) {
   if (bytes.length !== watch.stride * watch.h) {
     console.log('Image has ' + bytes.length + ' bytes, watch expects ' + (watch.stride * watch.h));
     return;
@@ -274,7 +354,7 @@ function sendImage(bytes) {
     return;
   }
   var queued = watchQueue.indexOf(id);
-  if (queued >= 0) {
+  if (queued >= 0 && !always) {
     // The watch has it stored already: just hang it (it drops the ones before).
     console.log('Hanging the painting the watch keeps');
     enqueue({ QueueShow: id });
@@ -285,8 +365,7 @@ function sendImage(bytes) {
   }
   // Drop any half-sent older image still in the queue.
   queue = queue.filter(function (item) {
-    return item.message.ImgChunk === undefined && item.message.ImgBegin === undefined &&
-      item.message.ImgEnd === undefined;
+    return !isImage(item);
   });
   enqueue({ ImgBegin: bytes.length, ArtId: id });
   // Shuffled, so the painting dissolves in on the watch (see scatter.js).
@@ -315,6 +394,10 @@ var REQUEST_TIMEOUT_MS = 60000;
 function ensureArt(hangKey) {
   if (!watch) {
     return false;
+  }
+  if (draft.active()) {
+    // The settings page is open with changes: restoreSaved or Save comes back.
+    return true;
   }
   var settings = loadSettings();
   var now = new Date();
@@ -350,12 +433,18 @@ function ensureArt(hangKey) {
     return true;
   }
   if (hangKey) {
+    if (adoptCrop(hangKey, settings, period)) {
+      return false;
+    }
     download(false, byKey(hangKey), period);
     return true;
   }
   // A pinned painting stays until it's unpinned; rotation doesn't apply.
   if (settings.pinned) {
     if (!(current && art.meta.key === settings.pinned)) {
+      if (adoptCrop(settings.pinned, settings, period)) {
+        return false;
+      }
       download(false, byKey(settings.pinned), period);
       return true;
     }
@@ -368,6 +457,9 @@ function ensureArt(hangKey) {
   if (!due) {
     if (!current) {
       // Same painting, different screen, fit, zoom or position: fetch that crop.
+      if (adoptCrop(art.meta.key, settings, art.period)) {
+        return false;
+      }
       download(false, byKey(art.meta.key), art.period);
       return true;
     }
@@ -392,6 +484,243 @@ function ensureArt(hangKey) {
     }, period);
   }
   return true;
+}
+
+/** Bring the watch in line with the saved settings. */
+function settle(hangKey) {
+  if (fetching) {
+    ensureAfterFetch = true;
+  }
+  if (!ensureArt(hangKey)) {
+    showCached(readJson(ART_KEY), loadSettings());
+    syncQueue();
+  }
+}
+
+/**
+ * Make a crop that was downloaded for the open settings page the current
+ * painting, so saving needs no second download. False if we don't have it.
+ */
+function adoptCrop(key, settings, period) {
+  var tried = draft.crop(key, cropKey(settings));
+  if (!tried) {
+    return false;
+  }
+  var record = copyOf(tried);
+  record.period = period;
+  record.date = today();
+  storeArt(record);
+  if (settings.pinned === key) {
+    clearUnavailable(key);
+    withCatalog(false, function (cat) {
+      cat.addRow(record.row);
+      keepPinnedCopy(cat, key);
+    }, function (why) {
+      console.log('No copy of the pinned painting: ' + why);
+    });
+  }
+  return true;
+}
+
+function copyOf(object) {
+  var out = {};
+  for (var k in object) {
+    if (Object.prototype.hasOwnProperty.call(object, k)) {
+      out[k] = object[k];
+    }
+  }
+  return out;
+}
+
+function storeArt(record) {
+  retryCount = 0;
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  try {
+    localStorage.setItem(ART_KEY, JSON.stringify(record));
+  } catch (e) {
+    console.log('Could not cache painting: ' + e);
+  }
+}
+
+// ------------------------------------------------------------ live changes
+// While the settings page is open it sends every change as a draft (draft.js).
+// The watch shows the draft; localStorage keeps the saved state until Save.
+
+/** The page's settings over the saved ones, whatever version it speaks. */
+function mergeSettings(sent, version) {
+  var stamped = copyOf(sent);
+  stamped.version = version;
+  var incoming = settingsLib.load(stamped);
+  var settings = loadSettings();
+  for (var k in DEFAULTS) {
+    if (Object.prototype.hasOwnProperty.call(sent, k)) {
+      settings[k] = incoming[k];
+    }
+  }
+  return settings;
+}
+
+/** A new draft from the settings page: show it on the watch. */
+function showDraft(d) {
+  d.settings = mergeSettings(d.settings, d.version);
+  draftFailed = null;
+  unreachable = false;
+  drawDraft();
+}
+
+/** The page is still open: try again if the watch missed something. */
+function retryDraft() {
+  if (unreachable) {
+    unreachable = false;
+    drawDraft();
+  }
+}
+
+/** Send whatever of the draft the watch doesn't have yet. */
+function drawDraft() {
+  var d = draft.active();
+  if (!d) {
+    return;
+  }
+  if (!watch) {
+    unreachable = true;
+    reportDraft();
+    return;
+  }
+  if (JSON.stringify(settingsMessage(d.settings)) !== watchSettings) {
+    sendSettings(d.settings);
+  }
+  var art = draftArt(d);
+  if (art) {
+    var bytes = composeFor(art, d.settings);
+    draftArtId = artId(bytes);
+    sendImage(bytes, true);
+  } else if (d.artKey && !fetching && !prefetching && draftFailed !== draftCrop(d)) {
+    fetchDraft(d);
+  }
+  reportDraft();
+}
+
+function draftCrop(d) {
+  return d.artKey + '|' + cropKey(d.settings);
+}
+
+/** The draft's crop, if we have it: tried before, or the saved painting's. */
+function draftArt(d) {
+  var saved = readJson(ART_KEY);
+  if (saved && saved.crop && saved.meta.key === d.artKey && saved.cropKey === cropKey(d.settings)) {
+    return saved;
+  }
+  return draft.crop(d.artKey, cropKey(d.settings));
+}
+
+/** Tell the page whether the watch shows its latest draft. */
+function reportDraft() {
+  var d = draft.active();
+  if (!d || typeof Pebble.sendConfigMessage !== 'function') {
+    return;
+  }
+  var state = 'shown';
+  if (unreachable) {
+    state = 'unreachable';
+  } else if (d.artKey && draftFailed === draftCrop(d)) {
+    state = 'failed';
+  } else if (queue.length || (d.artKey && !draftArt(d))) {
+    state = 'sending';
+  }
+  var status = d.session + ':' + d.seq + ':' + state;
+  if (status !== draftStatus) {
+    draftStatus = status;
+    Pebble.sendConfigMessage({ type: 'status', session: d.session, seq: d.seq, state: state });
+  }
+}
+
+/**
+ * Download the draft's crop into memory. The draft may change meanwhile:
+ * fetchDone looks again, and an outdated crop is never sent.
+ */
+function fetchDraft(d) {
+  var settings = d.settings;
+  var key = d.artKey;
+  var wanted = draftCrop(d);
+  fetching = true;
+  var failed = function (why) {
+    console.log('Could not load the painting for the settings page: ' + why);
+    draftFailed = wanted;
+    fetchDone();
+  };
+  withCatalog(false, function (cat) {
+    addKnownRows(cat);
+    for (var k in d.rows) {
+      if (Object.prototype.hasOwnProperty.call(d.rows, k)) {
+        cat.addRow(d.rows[k]);
+      }
+    }
+    var keep = function (rgb, size) {
+      draft.addCrop(artRecord(cat, key, settings, null, rgb, size));
+      fetchDone();
+    };
+    // Gone at the Rijksmuseum: a pinned painting still has our own copy.
+    var gone = function (why) {
+      var cut = null;
+      try {
+        cut = cropFromCopy(cat, key, settings);
+      } catch (e) {
+        console.log('Could not use the pinned copy: ' + e);
+      }
+      if (cut) {
+        keep(render.tone(cut.rgb), { w: cut.w, h: cut.h });
+      } else {
+        failed(why);
+      }
+    };
+    var request = cat.get(key) && cat.cropRequest(key, watch, settings.fit, settings);
+    if (!request) {
+      gone('not in the catalog');
+      return;
+    }
+    getBytes(request.url, function (file) {
+      var image;
+      var rgb;
+      try {
+        image = png.decode(file);
+        rgb = render.tone(image.data);
+      } catch (e) {
+        failed('could not decode the picture: ' + e);
+        return;
+      }
+      keep(rgb, { w: image.width, h: image.height });
+    }, function (why) {
+      if (isGone(why)) {
+        gone(why);
+      } else {
+        failed(why);
+      }
+    });
+  }, failed);
+}
+
+/** The draft ended without Save: put the saved state back on the watch. */
+function restoreSaved() {
+  draftArtId = 0;
+  draftFailed = null;
+  if (!watch) {
+    return; // its Hello brings everything
+  }
+  var settings = loadSettings();
+  if (JSON.stringify(settingsMessage(settings)) !== watchSettings) {
+    sendSettings(settings);
+  }
+  // The saved painting first (no download), then what became due meanwhile.
+  watchEmpty = true;
+  settle();
+  if (unreachable) {
+    scheduleRepair();
+  }
+  pump();
 }
 
 // ----------------------------------------------------------------- catalog
@@ -497,10 +826,15 @@ function startFetch(refresh, choose, period) {
 
 function fetchDone() {
   fetching = false;
-  if (pendingHang) {
+  if (draft.active()) {
+    drawDraft();
+    return;
+  }
+  if (pendingHang || ensureAfterFetch) {
     var key = pendingHang;
     pendingHang = null;
-    ensureArt(key);
+    ensureAfterFetch = false;
+    settle(key || undefined);
     return;
   }
   syncQueue();
@@ -528,7 +862,9 @@ function applyLook(settings, look) {
   }
   if (changed) {
     storeSettings(settings);
-    sendSettings(settings);
+    if (!draft.active()) {
+      sendSettings(settings);
+    }
   }
   return changed;
 }
@@ -756,18 +1092,11 @@ function artRecord(cat, key, settings, period, rgb, size) {
 }
 
 function showNewArt(cat, key, settings, period, rgb, size) {
-  retryCount = 0;
-  if (retryTimer) {
-    clearTimeout(retryTimer);
-    retryTimer = null;
-  }
   var record = artRecord(cat, key, settings, period, rgb, size);
-  try {
-    localStorage.setItem(ART_KEY, JSON.stringify(record));
-  } catch (e) {
-    console.log('Could not cache painting: ' + e);
+  storeArt(record);
+  if (!draft.active()) {
+    sendImage(composeFor(record, loadSettings()));
   }
-  sendImage(composeFor(record, loadSettings()));
 }
 
 /**
@@ -1031,7 +1360,7 @@ function queueReport(id, ids) {
  * one still missing.
  */
 function syncQueue() {
-  if (!watch || !watch.queueCap) {
+  if (!watch || !watch.queueCap || draft.active()) {
     return;
   }
   var settings = loadSettings();
@@ -1122,15 +1451,15 @@ function prefetch(upcoming, entries) {
       // Try again with the next Hello (launch or new day); no retry storm.
       console.log('Could not fetch a painting ahead: ' + why);
     }
-    if (pendingHang || ensureAfterPrefetch) {
+    if (draft.active()) {
+      drawDraft();
+    } else if (pendingHang || ensureAfterPrefetch) {
       // A painting became due while we downloaded: see to it now. It may be
       // the one just fetched ahead (promoteDue), so no second download.
       var key = pendingHang;
       pendingHang = null;
       ensureAfterPrefetch = false;
-      if (!ensureArt(key || undefined)) {
-        syncQueue();
-      }
+      settle(key || undefined);
     } else if (!why) {
       syncQueue();
     }
@@ -1217,13 +1546,25 @@ Pebble.addEventListener('appmessage', function (e) {
   storeFailures = 0;
   prefetches = 0;
   // The watch may have hung a painting we sent ahead (e.g. at midnight).
-  promoteShown(watchArtId);
+  // A painting tried on the settings page may be one of them: not hung for good.
+  if (!draftArtId || watchArtId !== draftArtId) {
+    promoteShown(watchArtId);
+  }
+  unreachable = false;
+  repairs = 0;
   if (p.Hello === 1) {
     // The watchface just started: its screen is empty, and whatever was on
     // its way to the watch's store is lost.
     watchEmpty = true;
     background = [];
-    sendSettings(loadSettings());
+    watchSettings = null;
+    if (!draft.active()) {
+      sendSettings(loadSettings());
+    }
+  }
+  if (draft.active()) {
+    drawDraft();
+    return;
   }
   // Hello 2 = new day; the date check picks a new painting.
   if (!ensureArt()) {
@@ -1316,6 +1657,22 @@ function runDebug(action) {
   }
 }
 
+/**
+ * Development only: the emulator gives `Pebble.sendMessage` to data: pages but
+ * not to hosted ones, so wrap our page in one (EMULATOR_LIVE in config.dev.js).
+ */
+function emulatorPage(hash) {
+  var html = '<!doctype html><script>' +
+    // The emulator adds ?return_to= by reloading; wait for that.
+    'if(location.search){' +
+    'var q=location.search' + (CONFIG.DEBUG ? '+"&debug=true"' : '') + ';' +
+    'history.replaceState(null,"",location.pathname+q+' + JSON.stringify(hash) + ');' +
+    'fetch(' + JSON.stringify(PAGE_URL + '/') + ').then(function(r){return r.text()}).then(function(t){' +
+    'document.open();document.write(t.replace(/<head[^>]*>/,"$&<base href=\\"' + PAGE_URL + '/\\">"));' +
+    'document.close()})}</script>';
+  return 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
+}
+
 Pebble.addEventListener('showConfiguration', function () {
   var art = readJson(ART_KEY);
   // Rows of the paintings we know (on the watch, pinned): the page shows them
@@ -1336,8 +1693,21 @@ Pebble.addEventListener('showConfiguration', function () {
   if (CONFIG.DEBUG) {
     state.debug = debugInfo();
   }
-  Pebble.openURL(PAGE_URL + '/' + (CONFIG.DEBUG ? '?debug=true' : '') + '#' +
-    encodeURIComponent(JSON.stringify(state)));
+  var hash = '#' + encodeURIComponent(JSON.stringify(state));
+  Pebble.openURL(CONFIG.EMULATOR_LIVE ? emulatorPage(hash) :
+    PAGE_URL + '/' + (CONFIG.DEBUG ? '?debug=true' : '') + hash);
+});
+
+// Messages from the open settings page (phone apps that support them).
+Pebble.addEventListener('configmessage', function (e) {
+  var reply;
+  try {
+    reply = draft.handle(e.data);
+  } catch (err) {
+    console.log('Settings page message failed: ' + err);
+    reply = { ok: false, error: String(err) };
+  }
+  e.respond(reply);
 });
 
 Pebble.addEventListener('webviewclosed', function (e) {
@@ -1356,26 +1726,19 @@ Pebble.addEventListener('webviewclosed', function (e) {
       return;
     }
   }
+  // Saved: the draft is done, what follows replaces the saved state.
+  var hadDraft = draft.finish(result.session);
+  draftArtId = 0;
   // A debug action from the settings page (?debug=true) instead of settings.
   if (result.debug) {
+    if (hadDraft) {
+      restoreSaved();
+    }
     runDebug(result.debug);
     return;
   }
   // The page says which settings version it speaks.
-  var sent = result.settings || {};
-  var stamped = { version: result.version };
-  for (var key in sent) {
-    if (Object.prototype.hasOwnProperty.call(sent, key)) {
-      stamped[key] = sent[key];
-    }
-  }
-  var incoming = settingsLib.load(stamped);
-  var settings = loadSettings();
-  for (var k in DEFAULTS) {
-    if (Object.prototype.hasOwnProperty.call(sent, k)) {
-      settings[k] = incoming[k];
-    }
-  }
+  var settings = mergeSettings(result.settings || {}, result.version);
   storeSettings(settings);
   sendSettings(settings);
   // Rows for the paintings the page picked (hung or pinned), so we can fetch
@@ -1416,9 +1779,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
   // The painting previewed on the settings page, or another crop if the fit
   // changed; otherwise just re-render the cached crop (tuning and frame are
   // applied here, no download).
-  if (!ensureArt(typeof result.artKey === 'string' ? result.artKey : undefined)) {
-    showCached(readJson(ART_KEY), settings);
-    // Frame, tuning or rotation may have changed what was sent ahead.
-    syncQueue();
-  }
+  // Frame, tuning or rotation may also have changed what was sent ahead.
+  settle(typeof result.artKey === 'string' ? result.artKey : undefined);
+  pump();
 });

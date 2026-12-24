@@ -168,6 +168,12 @@ server and hands them over as base64 text; add
 With `DEV_GONE=<iiif id>` it answers 404 for that image, to try what happens
 when the Rijksmuseum drops a pinned painting.
 
+**Live changes in the emulator.** The emulator gives the message channel only to
+`data:` pages, not to hosted pages. Add `EMULATOR_LIVE: true` to
+`config.dev.js`, and the phone side opens a small `data:` page that loads the
+settings page from `SETTINGS_URL`. `npm run site` allows this (`-C`, CORS). A
+real phone does not need the flag.
+
 **Debug pane.** With `DEBUG: true` in `config.dev.js`, the app opens the
 settings page with `?debug=true` (you can also add it by hand in a browser).
 The pane shows what the phone stores (and how big it is), the catalog version

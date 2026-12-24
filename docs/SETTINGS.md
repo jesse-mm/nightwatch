@@ -42,6 +42,22 @@ schema in [`schema/settings.schema.json`](schema/settings.schema.json);
 saved per painting are stored is in
 [ARCHITECTURE.md](ARCHITECTURE.md#settings-and-looks-on-the-phone-settingsjs-looksjs).
 
+## Live changes, Save and Cancel
+
+While the settings page is open, the watch shows each change after a short wait.
+A line above the buttons shows if the watch is up to date.
+
+- **Save** keeps the changes and closes the page.
+- **Cancel** closes the page, and the watch gets the saved settings and painting
+  back.
+- If you leave the page in another way, for example with the back arrow, the
+  watch goes back to the saved state within 30 seconds.
+
+This needs a Pebble phone app that supports messages from settings pages. With
+other phone apps, nothing changes on the watch until you save.
+
+If *Auto hide* is on, flick your wrist to see changes to the time and date.
+
 ## Gestures
 
 Watchfaces don't receive button presses on Pebble, so gestures use the
