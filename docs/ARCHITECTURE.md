@@ -331,10 +331,18 @@ phone code and the settings page load from: `iiif.micr.io` and the host of
 
 - **Asking.** The Pebble app asks when the user installs NightWatch. After an
   update from 1.2.0 or older, which had automatic access, it asks with a
-  notification while the watchface runs. NightWatch has no message of its own.
+  notification while the watchface runs.
 - **Until the user allows it.** A blocked request ends as a network error, so
   the watch keeps its painting and the phone tries again after 2, 5, 15 and then
   every 30 minutes. It does not mark a pinned painting as unavailable.
+- **Hint on the watch** (`permissions.js`). At each Hello and after a failed
+  download, the phone asks the Pebble app for the state of both domains
+  (`Pebble.permissions.query`). While the user has not answered, the watch shows
+  "Allow internet in the Pebble app" (Dutch if the watch is set to Dutch) in a
+  small box, together with the time and on the side away from it. After "Deny",
+  it shows only if there is no painting. The phone looks again every 15 seconds
+  while the hint is on, and loads a due painting as soon as both are allowed. Pebble
+  apps without this query get no hint.
 - **Links to other websites.** The settings page can't open them itself.
   `site/links.js` asks the Pebble app to open them in the browser
   (`Pebble.openUrl`); in a normal browser they are normal links.
@@ -525,6 +533,7 @@ can be deleted by hand.
 | `QueueKeep` | phone → watch | the ids to keep queued; the others are dropped |
 | `QueueShow` | phone → watch | hang this queued painting now |
 | `QueueEvery` | phone → watch | with `QueueBegin`: the rotation (1 daily, 2 weekly, 3 monthly), so the watch can show its paintings again while the phone is away; 0 or missing = no repeat |
+| `PermissionHint` | phone → watch | 1 = show the hint that the user must allow internet access, 0 = hide it; the watch also hides it when it says Hello 1 |
 | `QueueReport` | watch → phone | answer to `QueueEnd`: the number kept, `ArtId` of the painting it answers, and `QueueIds` |
 
 ## Known limits

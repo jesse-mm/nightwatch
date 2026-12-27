@@ -198,8 +198,11 @@ automatic access, but Pebble deprecated it.
 Decision: Store builds are version 2 and declare `iiif.micr.io` and the host of
 the settings page, each with its own reason. Development builds stay version 1,
 because a settings page on the local network cannot be declared. A test and the
-release script check the declaration.
+release script check the declaration. While the user has not answered, the watch
+shows a small hint together with the time.
 
 Consequences: Users of 1.2.0 and older must allow both domains once. Until then,
 the watch keeps its painting. A new catalog still needs no new app (P8), but a
-new image host or a new address for the settings page does.
+new image host or a new address for the settings page does. The hint covers a
+small part of the painting, but only until the user answers (P3). There is one
+more message key (`PermissionHint`).

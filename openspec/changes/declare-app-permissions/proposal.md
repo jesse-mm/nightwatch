@@ -12,13 +12,15 @@ NightWatch declares nothing. Version 1.2.0 in the store is a version 1 build and
 
 - **BREAKING** for existing users: the update removes the automatic internet access of the old version. Unless their Pebble app is set to never ask, users must allow both domains once.
 
+- While the user has not answered, the watch shows a small hint: "Allow internet in the Pebble app". After the user allows both domains, a due painting loads right away.
+
 - Links on the settings page to other websites open in the phone's browser. The page itself cannot reach undeclared domains.
 
 - Development builds stay `manifestVersion: 1`, so a real phone can still load the settings page from a computer on the local network. Store builds are always version 2.
 
 - The tests and the release script stop a release that does not declare the domains that it uses.
 
-Non-goals: our own message about a missing permission, faster retries after the user allows a domain, plugins, a `configPage` or a page bundled in the `.pbw`, and any other permission.
+Non-goals: a message about permissions on the settings page, plugins, a `configPage` or a page bundled in the `.pbw`, and any other permission.
 
 ## Capabilities
 
@@ -34,9 +36,11 @@ None. `openspec/specs/` has no specs yet.
 
 - Watchface package: `watchface/package.json` and `watchface/wscript`. Users need a new `.pbw`.
 
-- Settings page (`site/`): external links. There is no new text, so there are no new translations.
+- Settings page (`site/`): external links. There is no new text on the page.
 
-- Watch (`watchface/src/c/`): no change, no new message keys and no extra watch memory.
+- Phone (`watchface/src/pkjs/`): a new `permissions.js` that reads the state of the permissions.
+
+- Watch (`watchface/src/c/`): the hint, one new message key (`PermissionHint`), one byte of state and two short texts.
 
 - Tests and release: a new test in `watchface/test/` and a check in `scripts/release.mjs`.
 

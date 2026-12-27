@@ -25,7 +25,7 @@ See proposal.md for the motivation. These facts shape the approach. They come fr
 
 **Non-Goals:**
 
-- Changes to the download and retry code.
+- Changes to the download code.
 - Support for the old permission model in store builds.
 
 ## Decisions
@@ -109,19 +109,38 @@ Alternatives considered:
 
 - Only the build warning of the SDK: it appears only when no permission is declared at all.
 
-### D6. No change to the retry code
+### D6. Blocked requests use the normal retries
 
 A blocked request arrives as `network error`. The code then keeps the current painting and tries again after 2, 5, 15 and 30 minutes. Only the HTTP statuses 403, 404 and 410 mark a pinned painting as unavailable, and a blocked `XMLHttpRequest` has none of them.
 
+D7 adds one shortcut: when the user allows both domains, the phone does not wait for the next retry.
+
 Alternatives considered:
 
-- Ask for the state with `Pebble.permissions.query` and show our own message: it needs new text and phone code. The settings page cannot show it while its own domain is blocked.
+- A separate retry plan for blocked requests: the shortcut in D7 already covers it.
+
+### D7. The phone reads the state, and the watch shows a hint
+
+A new module, `watchface/src/pkjs/permissions.js`, calls `Pebble.permissions.query` for both domains at each Hello and after a failed download. It sends `PermissionHint` 1 or 0 when the hint must change. While the hint is on, it checks again every 15 seconds.
+
+The answer `prompt` gives a hint. The answer `denied` is a choice of the user, so it gives a hint only when there is no painting at all.
+
+The watch draws the hint in a black box at the edge away from the time. It shows and fades together with the time, but not while the timeline peek covers part of the screen. This keeps the painting free most of the time when the user hides the time (P3). The texts are in the watch code, because the watch knows its own language.
+
+The cost on the watch is one message key, one byte of state and two short texts.
+
+Alternatives considered:
+
+- A hint only after a failed download: a user who just updated still has a current painting and gets no hint until the next day.
+- A notification from NightWatch: it needs the `ShowNotifications` permission itself.
+- A hint for each `denied` answer: it nags a user who already chose.
+- The text in the message from the phone: PebbleKit JS on iOS does not reliably know the language.
 
 ## Risks / Trade-offs
 
-- [Users miss the prompt after the update and get no new paintings] → The release notes and the store text explain the two permissions. The Pebble app also shows its own request while the watchface runs.
+- [Users miss the prompt after the update and get no new paintings] → The release notes and the store text explain the two permissions. The Pebble app also shows its own request while the watchface runs, and the watch shows a hint (D7).
 
-- [A new painting arrives up to 30 minutes after the user allows the domains] → Accepted. The watch keeps its current painting (P6).
+- [A user who always shows the time sees the hint until they answer] → Accepted. The box is small, and one answer removes it.
 
 - [A new catalog uses another image host] → P8 says that a new catalog needs no new app, but a new host now does. The test in D5 finds a changed prefix in the generator, and DEC-011 records the limit.
 
@@ -150,5 +169,7 @@ Rollback: remove `usesPermissions`, set `"manifestVersion": 1` and turn off the 
 - 2026-12-27: A production build on emery with empty phone storage loaded the catalog, the painting and the settings page without a permission warning. A control build without `iiif.micr.io` on gabbro gave the warning.
 
 - 2026-12-27: The emulator of pebble-tool 5.4.0 loaded paintings in a production build, without the base64 helper. The known limit in `ARCHITECTURE.md` is possibly out of date. This change does not touch it.
+
+- 2026-12-27: The hint in the emulator, on basalt, chalk, emery and gabbro, with a simulated `Pebble.permissions`: English at the top, Dutch at the bottom, with and without a painting. After the simulated "Allow", the hint went away and the painting loaded. The emulator has no `Pebble.permissions`, so a normal build shows no hint there.
 
 ## Rollout log

@@ -15,6 +15,8 @@ describe('usesPermissions', () => {
     const { SETTINGS_URL } = require('../src/pkjs/config.production.js');
     const [, iiifPrefix] = /IIIF_PREFIX: &str = "([^"]+)"/.exec(read('generator/src/bundle.rs'));
     const used = [iiifPrefix, SETTINGS_URL].map((url) => new URL(url).hostname);
+    // The phone asks about this address before it has a catalog.
+    assert.equal(/IIIF_URL = '([^']+)'/.exec(read('watchface/src/pkjs/index.js'))[1], iiifPrefix);
     assert.deepEqual(declared.map((p) => p.name), declared.map(() => 'Internet'));
     assert.deepEqual(declared.flatMap((p) => p.parameters.domains).sort(), used.sort());
   });

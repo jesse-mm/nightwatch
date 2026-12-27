@@ -25,6 +25,13 @@
 - [ ] 3.7 Install a dev build on the same phone and verify that the settings page loads from the computer on the local network.
 - [x] 3.8 Write the note about the two permissions in `RELEASE_NOTES.md` (not in git) for the next release. Verify that it names both domains and tells existing users to allow them.
 
+## 4. Hint on the watch
+
+- [x] 4.1 Add `watchface/src/pkjs/permissions.js` and connect it in `index.js` (D7). Verify with tests: allowed, no answer, one of two allowed, denied with and without a painting, a restarted watchface, a failed query, and a Pebble app without the query.
+- [x] 4.2 Add `PermissionHint` and draw the hint in `watchface/src/c/main.c` (D7). Verify in the emulator on basalt, chalk, emery and gabbro, with a simulated answer: English and Dutch, the time at the top and at the bottom, hiding with the time, and the painting after "Allow".
+- [x] 4.3 Describe the hint and the message key in `docs/ARCHITECTURE.md`, and add it to DEC-011. Verify both texts against the spec.
+- [ ] 4.4 On a real phone and watch, verify that the hint appears after the update from 1.2.0 and goes away after "Allow", and that it stays away after "Deny". Record the time until the painting arrives in design.md (Findings).
+
 ## Workflow follow-up
 
 - Publish the site before the `.pbw`, and record both in design.md (Rollout log).

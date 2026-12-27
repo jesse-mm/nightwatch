@@ -21,9 +21,13 @@ var looks = require('./looks');
 var settingsLib = require('./settings');
 var png = require('./png');
 var Catalog = require('./catalog');
+var permissions = require('./permissions');
 // Where the settings page and the catalog files are hosted (static files; no
 // server of our own): SETTINGS_URL/ and SETTINGS_URL/catalog/.
 var PAGE_URL = CONFIG.SETTINGS_URL;
+// The host of the catalog's image links (`iiifPrefix`), known before the
+// catalog is there: only for asking whether we may use it.
+var IIIF_URL = 'https://iiif.micr.io/';
 
 var SETTINGS_KEY = 'nw-settings';
 var ART_KEY = 'nw-art';
@@ -303,6 +307,28 @@ function sendImage(bytes) {
   watchEmpty = false;
 }
 
+// --------------------------------------------------------------- permissions
+
+var access = permissions.create({
+  pebble: Pebble,
+  urls: [IIIF_URL, PAGE_URL],
+  hasPainting: function () {
+    return !!readJson(ART_KEY);
+  },
+  onHint: function (on) {
+    enqueue({ PermissionHint: on ? 1 : 0 });
+  },
+  onGranted: function () {
+    // Don't wait for the next retry.
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    retryCount = 0;
+    if (!ensureArt()) {
+      syncQueue();
+    }
+  }
+});
+
 // -------------------------------------------------------------------- server
 
 var REQUEST_TIMEOUT_MS = 60000;
@@ -512,6 +538,7 @@ function fetchFailed(why) {
   // painting); just try again later.
   scheduleRetry();
   fetchDone();
+  access.check();
 }
 
 /**
@@ -1224,7 +1251,9 @@ Pebble.addEventListener('appmessage', function (e) {
     watchEmpty = true;
     background = [];
     sendSettings(loadSettings());
+    access.restarted();
   }
+  access.check();
   // Hello 2 = new day; the date check picks a new painting.
   if (!ensureArt()) {
     syncQueue();
