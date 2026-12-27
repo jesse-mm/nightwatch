@@ -322,6 +322,25 @@ all files only when pinning by object number a painting that isn't among the
 loaded ones (rare). On save it sends back the `rows` of the hung or pinned
 painting.
 
+### Permissions
+
+The Pebble app blocks each request to a domain that the user has not allowed.
+`usesPermissions` in `watchface/package.json` declares the two domains that the
+phone code and the settings page load from: `iiif.micr.io` and the host of
+`SETTINGS_URL`. A test keeps the list equal to the hosts in the code.
+
+- **Asking.** The Pebble app asks when the user installs NightWatch. After an
+  update from 1.2.0 or older, which had automatic access, it asks with a
+  notification while the watchface runs. NightWatch has no message of its own.
+- **Until the user allows it.** A blocked request ends as a network error, so
+  the watch keeps its painting and the phone tries again after 2, 5, 15 and then
+  every 30 minutes. It does not mark a pinned painting as unavailable.
+- **Links to other websites.** The settings page can't open them itself.
+  `site/links.js` asks the Pebble app to open them in the browser
+  (`Pebble.openUrl`); in a normal browser they are normal links.
+- **Dev builds** use the old model (`manifestVersion` 1, set by `wscript`), so
+  the settings page can load from a computer on the local network.
+
 ### Translations (settings page)
 
 The page is in English (`en-US`) and Dutch (`nl-NL`).
@@ -548,6 +567,8 @@ services and the SDK emulators (basalt, chalk, emery, gabbro):
 
 Still to check on a real watch:
 
+- **Permissions.** On a phone, check the update from 1.2.0 to a store build: the
+  questions, the wait for a new painting after "Allow", and a denied domain.
 - **Paintings sent ahead.** Checked in the gabbro emulator: three paintings
   stored, one hung at midnight with the phone disconnected, a failed store
   sent again, an unreadable slot falling back to the painting before. On a

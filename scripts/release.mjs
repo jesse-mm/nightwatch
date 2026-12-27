@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { checkPermissions } from './permissions.mjs';
 
 const REPO = 'https://github.com/jesse-mm/nightwatch';
 const PACKAGE = 'watchface/package.json';
@@ -132,6 +133,8 @@ writeFileSync(PACKAGE, readFileSync(PACKAGE, 'utf8').replace(`"version": "${pkg.
 execFileSync('npm', ['run', 'build:watch'], { stdio: 'inherit' });
 const built = JSON.parse(run('unzip', ['-p', PBW, 'appinfo.json']));
 if (built.versionLabel !== version) fail(`the build says ${built.versionLabel}, expected ${version}`);
+const permissionProblem = checkPermissions(built, pkg.pebble.usesPermissions);
+if (permissionProblem) fail(permissionProblem);
 
 git('add', 'CHANGELOG.md', PACKAGE);
 git('commit', '-m', `chore(release): ${version}`);

@@ -1,0 +1,55 @@
+# Spec Delta
+
+## Purpose
+
+Tells the user which internet access NightWatch needs and why, and keeps the watch and the settings page usable within that access.
+
+## ADDED Requirements
+
+### Requirement: The app declares the internet access that it needs
+The store version SHALL declare each internet domain that the phone code or the settings page loads from. It SHALL declare no other permission.
+
+#### Scenario: Store version
+- **WHEN** the Pebble app reads the permissions of the store version
+- **THEN** it finds internet access to `iiif.micr.io` and `nightwatch.linthor.st`, and nothing else
+
+#### Scenario: Both domains are allowed
+- **WHEN** the user allows both domains
+- **THEN** new paintings, the catalog and the settings page load without another permission request
+
+### Requirement: Each permission has a reason
+Each declared domain SHALL have a short reason that says what the app does with it, and SHALL be marked as required.
+
+#### Scenario: Install from the store
+- **WHEN** the user installs NightWatch in a Pebble app that shows permission reasons
+- **THEN** the user sees a separate reason for the paintings, and for the painting list and settings page
+
+### Requirement: The watch keeps its painting without permission
+If a domain is not allowed, the watch SHALL keep the current painting. The app SHALL try again later and SHALL NOT treat a painting as removed because of a missing permission.
+
+#### Scenario: Update from a version without permissions
+- **WHEN** the app updates from 1.2.0 and the user has not allowed the domains yet
+- **THEN** the watch still shows its current painting and the time
+
+#### Scenario: Pinned painting
+- **WHEN** the user pinned a painting and `iiif.micr.io` is not allowed
+- **THEN** the painting stays pinned, and the settings page does not report it as unavailable
+
+#### Scenario: Permission given later
+- **WHEN** the user allows both domains after a blocked request
+- **THEN** a later automatic retry loads the painting without a new install
+
+### Requirement: Links to other websites open in the browser
+If the Pebble app can open web addresses in the browser, the settings page SHALL use that for each link to another website. In all other cases, the links SHALL work as normal links.
+
+#### Scenario: Link in the Pebble app
+- **WHEN** the user taps Donate, the museum page, the license or a credits link in a Pebble app that can open web addresses
+- **THEN** the Pebble app asks to open that address in the browser, and the settings page stays open with its unsaved changes
+
+#### Scenario: User declines
+- **WHEN** the user cancels the question to open the browser
+- **THEN** the settings page stays as it was and shows no error
+
+#### Scenario: Normal browser or older Pebble app
+- **WHEN** the user taps a link and the page cannot ask the Pebble app to open it
+- **THEN** the link behaves as a normal link

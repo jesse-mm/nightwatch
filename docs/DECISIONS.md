@@ -184,3 +184,22 @@ one. There is one more message key (`QueueEvery`). `ArtQueue` grows from 40 B
 to 52 B. The watch stores one more bitmap (45,600 B on emery, 67,600 B on
 gabbro) and writes it once per period, when a painting sent ahead is hung.
 
+## DEC-011: The app declares its two internet domains
+
+- Date: 2026-12-27
+- Status: Accepted
+- Links: OpenSpec change `declare-app-permissions` (design.md),
+  [ARCHITECTURE.md](ARCHITECTURE.md#permissions)
+
+Context: SDK 4.44 builds apps as `manifestVersion` 2 by default. Such an app
+reaches only the domains that it declares and the user allows. Version 1 keeps
+automatic access, but Pebble deprecated it.
+
+Decision: Store builds are version 2 and declare `iiif.micr.io` and the host of
+the settings page, each with its own reason. Development builds stay version 1,
+because a settings page on the local network cannot be declared. A test and the
+release script check the declaration.
+
+Consequences: Users of 1.2.0 and older must allow both domains once. Until then,
+the watch keeps its painting. A new catalog still needs no new app (P8), but a
+new image host or a new address for the settings page does.
