@@ -174,7 +174,7 @@ There is no data migration.
 
 ## Findings
 
-- The channel works in the emulator (SDK 4.44, pebble-tool 5.4.0) through the wrapper page. It is not yet tested on a real phone (tasks 1.1, 1.2 and 4.4).
+- The channel works in the emulator (SDK 4.44, pebble-tool 5.4.0) through the wrapper page. The first test on a real phone is below.
 
 - The watch sends no `Hello` when Bluetooth returns. A restore that fails would leave the draft on the watch. The phone now asks for a `Hello` after 30 seconds, and then less often, at most five times.
 
@@ -195,5 +195,9 @@ There is no data migration.
 - The new site with the v1.2.0 watchface code, and the new watchface with the v1.2.0 site, both save as before (emulator).
 
 - The status line is a polite live region and changes only with the state. No real screen reader was used.
+
+- 2026-12-29: First test on a real phone and watch, with a dev build that also contained `declare-app-permissions`. The page came from the computer on the local network. The user reported that the test works. The server log shows two openings of the settings page.
+
+- Not recorded yet from that test: the phone system, the app version, the time until a new painting is on the watch, and separate results for the back arrow, a locked phone and a lost connection. Tasks 1.1, 1.2 and 4.4 stay open until then.
 
 ## Rollout log
