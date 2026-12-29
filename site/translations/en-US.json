@@ -137,7 +137,6 @@
   "readability.title": "Improve readability",
   "readability.help": "A dark box behind the time and date.",
   "tour.restartTitle": "Tour",
-  "tour.restartHelp": "A short walk past the main settings.",
   "tour.restart": "Show the tour",
   "tour.count": "{n} of {total}",
   "tour.skip": "Skip",
