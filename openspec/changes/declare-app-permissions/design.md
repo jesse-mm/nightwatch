@@ -172,6 +172,6 @@ Rollback: remove `usesPermissions`, set `"manifestVersion": 1` and turn off the 
 
 - 2026-12-27: The hint in the emulator, on basalt, chalk, emery and gabbro, with a simulated `Pebble.permissions`: English at the top, Dutch at the bottom, with and without a painting. After the simulated "Allow", the hint went away and the painting loaded. The emulator has no `Pebble.permissions`, so a normal build shows no hint there.
 
-- 2026-12-29: A dev build on a real phone loaded the catalog and the settings page from the computer on the local network. The build also contained `live-settings-sync`. The server log shows both requests, and the user reported that the test works. The phone system and the app version are not recorded yet.
+- 2026-12-29: A dev build on a real phone loaded the catalog and the settings page from the computer on the local network. The build also contained `live-settings-sync`. The server log shows both requests, and the user reported that the test works. Setup: Android 17, Pebble app 2.2.0.5, Pebble Time 2.
 
 ## Rollout log
