@@ -22,7 +22,7 @@
 - [ ] 3.4 On a real phone, install 1.2.0 and then update to a store build. Verify that the watch keeps its painting before approval, that the reasons are readable, and that a new painting loads after approval. Record the phone system, the app version and the waiting time in design.md (Findings).
 - [ ] 3.5 On the same phone, deny `iiif.micr.io` with a pinned painting. Verify that the painting stays pinned and is not reported as unavailable. Allow the domain again and verify that downloads continue.
 - [ ] 3.6 On the same phone, deny `nightwatch.linthor.st` and open the settings page. Record in Findings what the user sees. Then allow it, and verify that every external link opens in the browser and that unsaved changes stay on the page.
-- [ ] 3.7 Install a dev build on the same phone and verify that the settings page loads from the computer on the local network.
+- [x] 3.7 Install a dev build on the same phone and verify that the settings page loads from the computer on the local network.
 - [x] 3.8 Write the note about the two permissions in `RELEASE_NOTES.md` (not in git) for the next release. Verify that it names both domains and tells existing users to allow them.
 
 ## 4. Hint on the watch
