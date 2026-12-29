@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Draw the NightWatch icon: NW in a walnut frame that hangs on a green wall.
 
-Writes the store icons (144 and 48 px), the watch menu icon (25 px) and an SVG
+Writes the store icons (144, 80 and 48 px), the watch menu icon (25 px) and an SVG
 of the design. Only colors from the Pebble's 64-color palette are used, so the
 watch shows the icons without dithering. The 144 px icon is drawn from the
-design at 4x and reduced. The 48 and 25 px icons are pixel art, because a plain
+design at 4x and reduced. The 80, 48 and 25 px icons are pixel art, because a plain
 reduction makes the letters and the cord muddy. Needs Pillow (with FreeType
 that reads WOFF2, as in the Pillow wheels) and the Figtree font in site/fonts.
 
@@ -129,6 +129,20 @@ def glyph_48():
     return [n[y] + [False, False] + w[y] for y in range(h)]
 
 
+def glyph_80():
+    """NW for 80 px: the letters of the design with a hard edge."""
+    k = 8  # draw at 8x, then reduce
+    font = ImageFont.truetype(str(FONT), 23 * k)
+    font.set_variation_by_axes([FONT_WEIGHT])
+    mask = Image.new("L", (60 * k, 30 * k), 0)
+    d = ImageDraw.Draw(mask)
+    d.text((2 * k, 24 * k), "N", font=font, fill=255, anchor="ls")
+    d.text((3 * k + font.getlength("N"), 24 * k), "W", font=font, fill=255, anchor="ls")
+    mask = mask.resize((60, 30), Image.BOX).point(lambda v: 255 if v >= 110 else 0)
+    mask = mask.crop(mask.getbbox())
+    return [[mask.getpixel((x, y)) > 0 for x in range(mask.width)] for y in range(mask.height)]
+
+
 def draw_pixel(size, frame, rules, glyph):
     """A small icon as pixel art: cord with a dark outline, frame rules, NW."""
     img = Image.new("RGB", (size, size), WALL)
@@ -188,14 +202,17 @@ def main():
     MENU_ICON.parent.mkdir(parents=True, exist_ok=True)
     rules = [(DARK, 2), (LIGHT, 1), (MID, 1), (LIGHT, 1), (DARK, 1)]
     icon_48 = draw_pixel(48, (2, 6, 45, 46), rules, glyph_48())
+    rules_80 = [(DARK, 4), (LIGHT, 2), (MID, 2), (LIGHT, 1), (DARK, 1)]
+    icon_80 = draw_pixel(80, (4, 10, 75, 78), rules_80, glyph_80())
     glyph_25 = [[c == "#" for c in row] for row in GLYPH_25]
     icon_25 = draw_pixel(25, (1, 3, 23, 24), [(DARK, 1), (LIGHT, 1), (MID, 1)], glyph_25)
     draw_144().save(DOCS / "icon-144.png", optimize=True)
+    icon_80.save(DOCS / "icon-80.png", optimize=True)
     icon_48.save(DOCS / "icon-48.png", optimize=True)
     icon_25.save(DOCS / "icon-25.png", optimize=True)
     icon_25.save(MENU_ICON, optimize=True)
     (DOCS / "icon.svg").write_text(svg())
-    for path in (DOCS / "icon-144.png", DOCS / "icon-48.png", DOCS / "icon-25.png", MENU_ICON, DOCS / "icon.svg"):
+    for path in (DOCS / "icon-144.png", DOCS / "icon-80.png", DOCS / "icon-48.png", DOCS / "icon-25.png", MENU_ICON, DOCS / "icon.svg"):
         print(path.relative_to(ROOT))
 
 
