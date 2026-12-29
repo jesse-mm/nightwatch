@@ -188,4 +188,8 @@ Rollback: remove `usesPermissions`, set `"manifestVersion": 1` and turn off the 
 
 - 2026-12-29: A store build with the optional metrics domain (test version 1.2.12, which also contains `live-settings-sync` and `packed-paintings`) on the same phone. The user reported that it works as intended. The test steps were: the permission is listed as optional with its reason, and after "Deny" the settings page and Save work and the watch shows no hint.
 
+- 2026-12-29: The permission flow on the same phone and watch. The user reported that all steps worked: the painting and the hint before the answer, the hint gone and a new painting after "Allow all", and a pinned painting that stays, without a hint, while `iiif.micr.io` is denied. The user also denied `nightwatch.linthor.st`, but did not describe what the settings page showed. Nobody measured the waiting times. The external links are not tested on the phone yet, because the live page did not contain `links.js`.
+
+- 2026-12-29: The new settings page with the phone code of 1.0.1, 1.1.0 and 1.2.0, in the test sandbox: Save stores the settings, the look and the painting, and Cancel changes nothing. The settings version and the catalog are the same.
+
 ## Rollout log
