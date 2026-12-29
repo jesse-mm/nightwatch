@@ -25,7 +25,7 @@
 - [ ] 3.6 On the same phone, deny `nightwatch.linthor.st` and open the settings page. Record in Findings what the user sees. Then allow it, and verify that every external link opens in the browser and that unsaved changes stay on the page.
 - [x] 3.7 Install a dev build on the same phone and verify that the settings page loads from the computer on the local network.
 - [x] 3.8 Write the note about the two permissions in `RELEASE_NOTES.md` (not in git) for the next release. Verify that it names both domains and tells existing users to allow them.
-- [ ] 3.9 On the same phone, verify that the question for the user metrics shows its reason, and that the settings page and Save work after "Deny".
+- [x] 3.9 On the same phone, verify that the question for the user metrics shows its reason, and that the settings page and Save work after "Deny".
 
 ## 4. Hint on the watch
 

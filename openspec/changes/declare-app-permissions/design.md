@@ -186,4 +186,6 @@ Rollback: remove `usesPermissions`, set `"manifestVersion": 1` and turn off the 
 
 - 2026-12-29: The first store build on a real phone (Android 17, Pebble app 2.2.0.5) asked for access to `static.cloudflareinsights.com`, as optional and without a reason. The live page contains the Web Analytics script of Cloudflare, which is not in the repository. The [permission guide](https://developer.repebble.com/guides/plugins/preview/) confirms that the app also asks about undeclared domains when they are first used. We declared the domain as optional, with a reason (D1).
 
+- 2026-12-29: A store build with the optional metrics domain (test version 1.2.12, which also contains `live-settings-sync` and `packed-paintings`) on the same phone. The user reported that it works as intended. The test steps were: the permission is listed as optional with its reason, and after "Deny" the settings page and Save work and the watch shows no hint.
+
 ## Rollout log
