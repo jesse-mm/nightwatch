@@ -1237,13 +1237,14 @@ live = window.NightWatchLive.create({
     // The texts that promise nothing before Save get their live version.
     document.documentElement.classList.add('live');
     $('save').textContent = t('save.live');
-    $('live-status').hidden = false;
-    $('live-status').textContent = t('live.ready');
     if (chosen) setStatus(t('status.chosenLive'));
   },
   onStatus: (status) => {
-    $('live-status').textContent = t(`live.${status}`);
-    $('live-status').dataset.state = status;
+    // Nothing to say without changes.
+    const state = status && t(`live.${status}`);
+    $('live-status').textContent = state && t('live.preview', { state });
+    $('mini-live').textContent = state && t('live.mini', { state });
+    $('live-status').dataset.state = $('mini-live').dataset.state = status;
   },
 });
 document.addEventListener('visibilitychange', () => {

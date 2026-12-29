@@ -126,10 +126,18 @@ While a draft is active, the phone SHALL NOT replace the painting on the watch b
 ### Requirement: The page shows the sync status
 While live messages are available, the page SHALL show if the watch is up to date, waits for data, or cannot be reached, in English and Dutch.
 
+#### Scenario: No changes
+- **WHEN** the user changed nothing since the page opened
+- **THEN** the page shows no sync status
+
+#### Scenario: In view
+- **WHEN** the user made a change and scrolls to another part of the page
+- **THEN** the preview that is in view, large or small, shows the sync status
+
 #### Scenario: Transfer
-- **WHEN** the phone downloads or sends a change
-- **THEN** the page shows that it sends to the watch
-- **AND** the page shows that the watch is up to date after the last message is delivered
+- **WHEN** the user makes a change, until the watch has it
+- **THEN** the page shows "Syncing"
+- **AND** the page shows "Synced" after the last message is delivered
 
 #### Scenario: Watch not reachable
 - **WHEN** the phone cannot deliver a change to the watch

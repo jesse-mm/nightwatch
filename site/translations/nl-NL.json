@@ -158,6 +158,9 @@
   "tour.datetime.body": "Wat er over het schilderij staat, waar en hoe groot. Automatisch verbergen houdt het schilderij vrij tot je je pols draait.",
   "tour.save.title": "Opslaan of annuleren",
   "tour.save.body": "Er verandert niets op je horloge tot je opslaat. Annuleren sluit deze pagina zonder wijzigingen. Veel plezier met de collectie!",
+  "changelog.title": "Wat is er nieuw",
+  "changelog.help": "De wijzigingen per versie, op GitHub.",
+  "changelog.link": "Bekijk de wijzigingen",
   "utilities.title": "Hulpmiddelen",
   "backup.title": "Back-up",
   "backup.copyTitle": "Maak een back-up",
@@ -194,9 +197,10 @@
   "tour.save.bodyLive": "Je horloge toont elke wijziging meteen. Opslaan bewaart ze; Annuleren zet alles terug zoals het was. Veel plezier met de collectie!",
   "cancel.button": "Annuleren",
   "save.live": "Opslaan",
-  "live.ready": "Je horloge toont je wijzigingen meteen.",
-  "live.sending": "Bezig met versturen naar je horloge…",
-  "live.shown": "Staat op je horloge. Sla op om het te houden.",
-  "live.unreachable": "Je horloge is nu niet bereikbaar.",
-  "live.failed": "Dit schilderij kon niet voor je horloge worden geladen."
+  "live.preview": "Live voorbeeld op je horloge: {state}",
+  "live.mini": "⌚ Live voorbeeld: {state}",
+  "live.sending": "bezig",
+  "live.shown": "bijgewerkt",
+  "live.unreachable": "niet verbonden",
+  "live.failed": "laden mislukt"
 }
