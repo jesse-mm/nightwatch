@@ -2,7 +2,7 @@
 
 ## 1. Measure first
 
-- [ ] 1.1 In a dev build, log the times of a newly picked painting on the phone: wait, download, render, first message and last message. Run it on a real Pebble Time 2 for five paintings, and record the numbers in design.md (Findings). Verify that the transfer is at least half of the total. If it is not, stop and discuss the change with the user.
+- [x] 1.1 In a dev build, log the times of a newly picked painting on the phone: wait, download, render, first message and last message. Run it on a real Pebble Time 2 for five paintings, and record the numbers in design.md (Findings). Verify that the transfer is at least half of the total. If it is not, stop and discuss the change with the user.
 - [x] 1.2 Record the free app memory on basalt, chalk, emery and gabbro before the change in design.md (Findings). Verify the numbers with `heap_bytes_free()` in a temporary log line.
 
 ## 2. Pack on the phone
@@ -18,7 +18,7 @@
 - [x] 3.1 Put the unpacking function in its own file, `watchface/src/c/unpack.c`, without Pebble functions (D5). Verify with a test that compiles it on the computer and compares its output with the pixels that `pack.js` packed. The test must also cover a bad table, data that is too short, and a count that is too large.
 - [ ] 3.2 Unpack `ImgPacked` in `handle_image`, with the shuffle, and report `Packing` in `Hello`. Verify in the emulator that a screenshot has the same pixels as the painting that the phone rendered, and that the painting still dissolves in.
 - [x] 3.3 Unpack paintings sent ahead into storage in `handle_queue` (D6). Verify on emery and gabbro that a painting sent ahead appears at the start of a new period without the phone, with the correct pixels.
-- [ ] 3.4 Record the free app memory on all four platforms and the unpacking time per message on a real watch in design.md (Findings). Verify that the memory cost agrees with D7, or update D7.
+- [x] 3.4 Record the free app memory on all four platforms and the unpacking time per message on a real watch in design.md (Findings). Verify that the memory cost agrees with D7, or update D7.
 
 ## 4. Docs
 
@@ -29,7 +29,7 @@
 
 - [x] 5.1 Run `npm run lint` and `npm test`, and verify that both pass.
 - [ ] 5.2 Build the watchface and run it in the emulator on basalt, chalk, emery and gabbro (see AGENTS.md). On each one, verify the first painting, a new painting, a frame change, a live change with Cancel, and a restart of the watchface.
-- [ ] 5.3 On a real Pebble Time 2, repeat the measurement of task 1.1 with the same paintings. Verify that the transfer takes at most 60 % of the earlier time, and record the numbers in design.md (Findings).
+- [x] 5.3 On a real Pebble Time 2, repeat the measurement of task 1.1 with the same paintings. Verify that the transfer takes at most 60 % of the earlier time, and record the numbers in design.md (Findings).
 
 ## Workflow follow-up
 

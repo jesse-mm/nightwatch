@@ -151,4 +151,21 @@ The size of the built app grew by 1,396 bytes on all four, emery included.
 
 - Packing takes the phone code about 5 to 20 ms longer per painting in the emulator. Real phones can differ.
 
+- 2026-12-29: Real Pebble Time 2 (Android 17, Pebble app 2.2.0.5), one session, 13 plain and 12 packed transfers of different paintings and frames. Medians in ms, measured on the phone. Download, render and total are from seven newly picked paintings per form.
+
+| | Plain | Packed |
+|---|---|---|
+| Pixel data | 45,600 B | 18,268 B |
+| Download | 441 | 413 |
+| Render | 60 | 65 |
+| Shuffle and pack | 5 | 5 |
+| Transfer | 1,274 (1,189 to 2,616) | 622 (461 to 2,098) |
+| Total after the wait | 1,776 | 1,120 |
+
+The page waits 500 ms before this. A new painting then takes about 2.3 s plain and 1.6 s packed.
+
+The plain transfer is 72 % of the total after the wait, and 56 % with the wait. This is more than half, so the change goes on (task 1.1). The packed transfer takes 49 % of the plain time (task 5.3: at most 60 %).
+
+- In the same session, all 25 paintings had the correct pixels. The watch worked 69 to 93 ms per packed painting, at most 25 ms per message. Plain paintings took 26 to 32 ms, at most 3 ms per message.
+
 ## Rollout log
