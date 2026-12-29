@@ -168,4 +168,8 @@ The plain transfer is 72 % of the total after the wait, and 56 % with the wait. 
 
 - In the same session, all 25 paintings had the correct pixels. The watch worked 69 to 93 ms per packed painting, at most 25 ms per message. Plain paintings took 26 to 32 ms, at most 3 ms per message.
 
+- 2026-12-29: The user confirmed on the Pebble Time 2 that a packed painting still dissolves in.
+
+- Emulator, basalt, chalk, emery and gabbro, with the final code: the first painting, a new painting, a frame change, Cancel and a restart of the watchface.
+
 ## Rollout log
