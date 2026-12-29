@@ -80,7 +80,7 @@ describe('live changes on the page', () => {
   });
 
   test('waits by cost, from the last change on', async () => {
-    for (const [change, art, wait] of [[{ showTime: false }, '1', 150], [{ frame: 'gold' }, '1', 500], [{}, '2', 1000]]) {
+    for (const [change, art, wait] of [[{ showTime: false }, '1', 150], [{ frame: 'gold' }, '1', 500], [{}, '2', 500]]) {
       const page = await open();
       page.set(change, art);
       await tick(wait - 1);

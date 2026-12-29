@@ -22,7 +22,7 @@ While the settings page is open and live messages are available, the watch SHALL
 - **THEN** the watch shows the new crop of the same painting without a tap on Save
 
 #### Scenario: New painting
-- **WHEN** the user picks another painting and it stays on the page for one second
+- **WHEN** the user picks another painting and it stays on the page for half a second
 - **THEN** the watch shows that painting without a tap on Save
 
 #### Scenario: Undo on the page
@@ -37,7 +37,7 @@ The system SHALL group quick changes and send only the latest version to the wat
 - **THEN** the phone starts no painting transfer until half a second after the last change
 
 #### Scenario: Browsing quickly
-- **WHEN** the user picks several paintings with less than one second between them
+- **WHEN** the user picks several paintings with less than half a second between them
 - **THEN** the phone downloads only the last one
 
 #### Scenario: Change during a download

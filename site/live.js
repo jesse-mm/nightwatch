@@ -10,7 +10,7 @@
 (() => {
   const PROTOCOL = 1;
   // How long a change rests before it is sent, by what it costs.
-  const WAIT = { text: 150, look: 500, art: 1000 };
+  const WAIT = { text: 150, look: 500, art: 500 };
   const ALIVE_MS = 5000;
   const REPLY_MS = 8000;
   const CANCEL_MS = 1000;

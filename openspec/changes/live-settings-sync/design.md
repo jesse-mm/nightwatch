@@ -79,7 +79,7 @@ Alternatives considered:
 | Time and date settings | 150 ms | One small message |
 | Colors, dither, frame | 500 ms | Render and one bitmap |
 | Crop, zoom, position | 500 ms | One download and one bitmap |
-| Another painting | 1000 ms | One download and one bitmap |
+| Another painting | 500 ms | One download and one bitmap |
 
 The longest wait among the open changes applies, and each new change starts the wait again. The page sends no draft while the user drags the painting.
 
@@ -207,5 +207,7 @@ There is no data migration.
 - Task 4.4 stays open for the measured time and for the watch after a lost connection.
 
 - Speed of a new painting: `app_comm_set_sniff_interval` does not help. The PebbleOS source of 2026-12-26 ignores it and already uses its fastest response time for app messages. Packing can help. For eight Featured paintings on emery, deflate made the shuffled 45.6 KB bitmap 22.3 KB on average, and 12.4 KB in row order.
+
+- 2026-12-29: The user found a new painting slow on a real watch. The page now waits 500 ms instead of 1000 ms for another painting. The table above was measured with 1000 ms. Quick browsing can cause more downloads, but still only one at a time (P7).
 
 ## Rollout log
