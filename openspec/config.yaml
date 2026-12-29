@@ -5,7 +5,7 @@ context: |
   public-domain painting from the Rijksmuseum. It has three parts: the generator
   (Rust, builds the static catalog), the phone side (PebbleKit JS in
   watchface/src/pkjs) and the watch side (C in watchface/src/c). There is no
-  backend server; the site and catalog are static files on Cloudflare (wrangler).
+  backend server; the site and catalog are static files on Cloudflare (cf).
 
   Gates on every proposal:
   - docs/PRINCIPLES.md — product principles and anti-goals. A change that violates them is rejected regardless of merit.

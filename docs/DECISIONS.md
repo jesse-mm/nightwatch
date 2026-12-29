@@ -120,7 +120,7 @@ painting's Wikipedia page.
 ## DEC-007: The site is built locally and deployed to Cloudflare with wrangler
 
 - Date: 2026-10-19
-- Status: Accepted
+- Status: Replaced by DEC-013
 - Links: 0276422, [DEPLOY.md](DEPLOY.md#on-cloudflare)
 
 Context: The catalog is not in git (DEC-003), and the generator takes too long
@@ -254,3 +254,25 @@ Consequences: A painting needs about 42 % of the data (six Featured paintings
 per screen, default colors). The watch app uses 1.4 KB more memory, mostly for
 code. The same code exists twice, in JavaScript and in C, so a test compiles the C
 code and compares the pixels. There are five more message keys.
+
+## DEC-013: The site is built locally and deployed with the Cloudflare CLI
+
+- Date: 2026-12-29
+- Status: Accepted
+- Links: [Cloudflare CLI](https://developers.cloudflare.com/cf/),
+  [DEPLOY.md](DEPLOY.md#on-cloudflare)
+
+Context: DEC-007 used wrangler for the upload. `cf` is the newer Cloudflare
+command-line tool, for all of Cloudflare and not only for Workers. The reasons
+to build on the local machine did not change.
+
+Decision: `npm run deploy` still builds `dist/` on the local machine, and then
+runs `cf deploy ./dist`. This command uploads finished files, so the project does not
+need wrangler. `cf migrate` keeps wrangler as the build tool, so we wrote
+`cloudflare.config.ts` by hand. `npm run preview` uses the same small static
+server as `npm run site`. The custom domain stays in the Cloudflare dashboard.
+
+Consequences: A deploy needs a machine with the catalog and a `cf` login, which
+is separate from a wrangler login. Development needs Node 22.19 or later. The
+preview does not run in the Cloudflare runtime, but the site has no code there.
+Any other static host works too.

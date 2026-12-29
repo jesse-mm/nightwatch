@@ -20,8 +20,8 @@ site/catalog/
 watchface/src/pkjs/config.js
 watchface/src/pkjs/config.dev.js
 
-# wrangler files
-.wrangler
+# Written by cf (the Cloudflare CLI) on a deploy
+.cloudflare/
 .dev.vars*
 !.dev.vars.example
 !.env.example

@@ -136,13 +136,13 @@ emulator, debug pane) see
 
 ## 3. How to deploy your own instance
 
-You need the Pebble SDK, Node 20.19+ and Docker (or Rust) for the generator.
+You need the Pebble SDK, Node 22.19+ and Docker (or Rust) for the generator.
 
 1. **Generate the catalog** (step 1 above).
 2. **Build and publish the site.** `npm run build:site` copies the catalog
    into the site and writes a minified copy to `dist/`. Publish `dist/` on any
    static host over HTTPS. For Cloudflare, `npm run deploy` builds and uploads
-   it with wrangler (the Worker name is in `wrangler.jsonc`).
+   it with the Cloudflare CLI (the Worker name is in `cloudflare.config.ts`).
 3. **Point the watchface at it.** Set `SETTINGS_URL` in
    `watchface/src/pkjs/config.production.js` to your site (no trailing slash).
 4. **Make it your own app.** Give it its own `uuid` and `displayName` in
