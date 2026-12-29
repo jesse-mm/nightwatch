@@ -210,6 +210,8 @@ main {
   cursor: pointer;
 }
 
+a.text-button { text-align: center; text-decoration: none; }
+
 .text-button[aria-pressed="true"] {
   border-color: var(--gilt);
   background: color-mix(in srgb, var(--gilt) 14%, transparent);
