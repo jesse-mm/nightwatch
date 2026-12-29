@@ -130,23 +130,28 @@ works; on GitHub Pages, publish `dist/` (it's gitignored, like the catalog).
 
 ### On Cloudflare
 
-`wrangler.jsonc` serves `dist/` as a Worker with static assets (no code of
-our own). Upload it from your machine rather than connecting the repository:
-the catalog isn't in git, and the generator takes far too long to run in a
-Cloudflare build.
+[`cf`](https://developers.cloudflare.com/cf/), the Cloudflare CLI, serves
+`dist/` as a Worker with static assets (no code of our own). `npm ci` installs
+it, and `cloudflare.config.ts` has the settings. Upload the site from your
+machine rather than connecting the repository: the catalog isn't in git, and the
+generator takes far too long to run in a Cloudflare build.
 
 ```sh
-npm run deploy    # build:site, then uploads dist/
+npx cf auth login    # once: approve the login in the browser
+npm run deploy       # build:site, then uploads dist/
 ```
 
-The Worker is called `nightwatch`; change `name` in `wrangler.jsonc` for
-another one. The first run asks you to log in to Cloudflare and creates the
-Worker, which is then live at `https://nightwatch.<your-subdomain>.workers.dev`.
-To serve it from a subdomain of your own, add it under the Worker's
-**Settings → Domains & Routes → Custom domain** (the domain's DNS must be on
-Cloudflare; the record and certificate are set up for you). Then set
-`SETTINGS_URL` to that address (step 3). The site is far within the free
-plan's limits (25 MiB per file, 20,000 files).
+`cf` doesn't use an earlier wrangler login. To check a deploy without an upload
+or a login, run `npm run build:site && npx cf deploy ./dist --dry-run`.
+
+The Worker is called `nightwatch`; change `name` in `cloudflare.config.ts` for
+another one. The first deploy creates the Worker, which is then live at
+`https://nightwatch.<your-subdomain>.workers.dev`. To serve it from a subdomain
+of your own, add it under the Worker's **Settings → Domains & Routes → Custom
+domain** (the domain's DNS must be on Cloudflare; the record and certificate are
+set up for you). A deploy leaves that domain as it is. Then set `SETTINGS_URL`
+to that address (step 3). The site is far within the free plan's limits (25 MiB
+per file, 20,000 files).
 
 The page loads `catalog/manifest.json` from next to itself (and other catalog
 files only when it needs them) and pictures straight from the Rijksmuseum's
