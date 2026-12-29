@@ -2,8 +2,8 @@
 
 ## 1. Prove the channel
 
-- [ ] 1.1 Build a temporary dev app with a `configmessage` listener that echoes, open the hosted settings page on a real phone, and verify that `Pebble.sendMessage('pkjs', ...)` gets the reply and `Pebble.sendConfigMessage` reaches the page. Record the phone system and app version in design.md (Findings). If it fails, stop and revise D1.
-- [ ] 1.2 On the same phone, record in Findings what the phone code sees for the back arrow, a close URL without data, and a locked phone. Verify that the results agree with D8 and D9, or update them.
+- [x] 1.1 Build a temporary dev app with a `configmessage` listener that echoes, open the hosted settings page on a real phone, and verify that `Pebble.sendMessage('pkjs', ...)` gets the reply and `Pebble.sendConfigMessage` reaches the page. Record the phone system and app version in design.md (Findings). If it fails, stop and revise D1.
+- [x] 1.2 On the same phone, record in Findings what the phone code sees for the back arrow, a close URL without data, and a locked phone. Verify that the results agree with D8 and D9, or update them.
 - [x] 1.3 Add the `EMULATOR_LIVE` wrapper page (D11) and describe it in `docs/DEPLOY.md`. Verify that the echo works in the emulator and that a build without the flag opens the normal URL.
 
 ## 2. Draft on the phone

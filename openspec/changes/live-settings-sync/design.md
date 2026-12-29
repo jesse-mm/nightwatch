@@ -79,7 +79,7 @@ Alternatives considered:
 | Time and date settings | 150 ms | One small message |
 | Colors, dither, frame | 500 ms | Render and one bitmap |
 | Crop, zoom, position | 500 ms | One download and one bitmap |
-| Another painting | 1000 ms | One download and one bitmap |
+| Another painting | 500 ms | One download and one bitmap |
 
 The longest wait among the open changes applies, and each new change starts the wait again. The page sends no draft while the user drags the painting.
 
@@ -174,7 +174,7 @@ There is no data migration.
 
 ## Findings
 
-- The channel works in the emulator (SDK 4.44, pebble-tool 5.4.0) through the wrapper page. It is not yet tested on a real phone (tasks 1.1, 1.2 and 4.4).
+- The channel works in the emulator (SDK 4.44, pebble-tool 5.4.0) through the wrapper page. The first test on a real phone is below.
 
 - The watch sends no `Hello` when Bluetooth returns. A restore that fails would leave the draft on the watch. The phone now asks for a `Hello` after 30 seconds, and then less often, at most five times.
 
@@ -195,5 +195,19 @@ There is no data migration.
 - The new site with the v1.2.0 watchface code, and the new watchface with the v1.2.0 site, both save as before (emulator).
 
 - The status line is a polite live region and changes only with the state. No real screen reader was used.
+
+- 2026-12-29: First test on a real phone and watch, with a dev build that also contained `declare-app-permissions`. The page came from the computer on the local network. The user reported that the test works. The server log shows two openings of the settings page.
+
+- Setup of that test: Android 17, Pebble app 2.2.0.5, Pebble Time 2. The user reported these results:
+  - The back arrow: the saved state came back on the watch after about 20 seconds, as in D9.
+  - A locked phone with the page open: no problem.
+  - Bluetooth off: the Pebble app closes the settings page. The user accepts this. We have no separate result for the watch after Bluetooth returned.
+  - A new painting takes a few seconds and dissolves in. This is an estimate, not a measurement.
+
+- Task 4.4 stays open for the measured time and for the watch after a lost connection.
+
+- Speed of a new painting: `app_comm_set_sniff_interval` does not help. The PebbleOS source of 2026-12-26 ignores it and already uses its fastest response time for app messages. Packing can help. For eight Featured paintings on emery, deflate made the shuffled 45.6 KB bitmap 22.3 KB on average, and 12.4 KB in row order.
+
+- 2026-12-29: The user found a new painting slow on a real watch. The page now waits 500 ms instead of 1000 ms for another painting. The table above was measured with 1000 ms. Quick browsing can cause more downloads, but still only one at a time (P7).
 
 ## Rollout log

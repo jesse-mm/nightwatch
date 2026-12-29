@@ -180,8 +180,8 @@ The phone pushes `{type: 'status', session, seq, state}`. The state is
 `sending`, `shown`, `unreachable` or `failed`.
 
 - **Waiting.** The page sends a draft after the last change: 150 ms for time
-  and date settings, 500 ms for a look, 1 s for another painting. It sends
-  nothing while the user drags the painting.
+  and date settings, 500 ms for a look or another painting. It sends nothing
+  while the user drags the painting.
 - **Draft.** The draft is only in the memory of the phone code. `localStorage`
   does not change. The last three crops stay in memory, so a new color, Undo and
   Save need no download. One download runs at a time, and the phone never sends
