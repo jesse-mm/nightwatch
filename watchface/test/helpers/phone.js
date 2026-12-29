@@ -225,12 +225,12 @@ export function createPhone({ store = {}, now = new Date(2026, 11, 24, 12, 0), q
 }
 
 /** A phone and watch that show painting `key` (rotation off unless given). */
-export function phoneWith({ key = '1', settings = {}, ...options } = {}) {
+export function phoneWith({ key = '1', settings = {}, hello = {}, ...options } = {}) {
   const phone = createPhone(options);
   phone.store['nw-settings'] = JSON.stringify({ version: 1, rotation: 'off', ...settings });
   phone.store['nw-rows'] = JSON.stringify({ [key]: rows[key] });
   phone.start();
-  phone.hello();
+  phone.hello(hello);
   phone.close({ version: 1, settings: phone.settings(), artKey: key, rows: { [key]: rows[key] } });
   phone.advance(5000);
   return phone;

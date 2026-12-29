@@ -36,8 +36,9 @@ round.
 ### P5. The watch does little work
 
 Pebble apps have little RAM (64 KB on basalt). The phone decodes, tones,
-dithers and frames the painting, and it sends bytes in the watch's own bitmap
-layout. The watch only stores the bitmap and draws the time.
+dithers and frames the painting, and it sends pixels in the order and the
+colors of the watch's own bitmap. The watch unpacks the pixels, stores the
+bitmap and draws the time.
 
 ### P6. The watch is never left black
 
@@ -74,6 +75,7 @@ NightWatch does not do these things:
 - Works that are in copyright, or works with a license that is not in P2.
 - Black-and-white Pebbles (aplite, diorite). Only the color watches are
   supported.
-- Decoding images on the watch.
+- Decoding images on the watch. This is about image formats such as PNG and
+  JPEG, not about unpacking pixels (P5).
 - Branding or text that suggests that the Rijksmuseum made or endorses
   NightWatch.

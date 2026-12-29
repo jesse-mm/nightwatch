@@ -2,9 +2,9 @@
  * NightWatch — art first, time second.
  *
  * The phone (src/pkjs) fetches a painting already converted to this watch's
- * exact bitmap layout and streams it over AppMessage. We copy the bytes straight
- * into a GBitmap: no PNG decoding, so peak memory is one bitmap. Rows appear as
- * they arrive, like a canvas being unrolled.
+ * exact bitmap layout and streams it over AppMessage, packed (unpack.c). We put
+ * the pixels straight into a GBitmap: no PNG decoding, so peak memory is one
+ * bitmap. They come in a shuffled order, so the painting dissolves in.
  *
  * Gestures (watchfaces get no buttons, so we use the accelerometer "tap"):
  *   flick wrist → show the time for a minute (when "hide until flick" is on)
@@ -12,6 +12,7 @@
  * does the backlight turning on (Pebble Time 2 and Round 2).
  */
 #include <pebble.h>
+#include "unpack.h"
 
 #define SETTINGS_KEY 1
 /* The last painting, kept on the watch so it shows instantly on the next
@@ -110,6 +111,8 @@ static uint16_t s_stride;
 
 static uint32_t s_expected;     /* bytes in the current transfer, 0 = none */
 static uint32_t s_received;     /* highest byte written so far */
+static bool s_packed;           /* the transfer is packed, with this code */
+static PackCode s_code;
 static bool s_art_ready;        /* a complete painting has been received */
 static uint32_t s_art_id;       /* phone's id of the painting shown; 0 = none/partial */
 static uint32_t s_pending_id;   /* id of the painting being received */
@@ -147,6 +150,8 @@ typedef struct {
   uint8_t every;                /* QueueEvery */
   uint32_t size;
   uint32_t next;                /* next byte expected (chunks come in order) */
+  bool packed;                  /* the chunks are packed, with this code */
+  PackCode code;
 } IncomingArt;
 
 static IncomingArt s_incoming = { .slot = -1 };
@@ -279,6 +284,8 @@ static void send_hello(int32_t reason) {
   dict_write_int32(it, MESSAGE_KEY_ArtId, (int32_t)s_art_id);
   /* Room for paintings sent ahead, and the ones we have (next due first). */
   dict_write_int32(it, MESSAGE_KEY_QueueCap, s_queue_cap);
+  /* We can unpack paintings (unpack.c). */
+  dict_write_int32(it, MESSAGE_KEY_Packing, 1);
   write_queue_ids(it);
   app_message_outbox_send();
 }
@@ -359,6 +366,24 @@ static uint32_t scatter(uint32_t k, uint32_t n) {
   return x;
 }
 
+/* Read the code of a packed transfer that begins; false if it isn't packed. */
+static bool read_code(DictionaryIterator *iter, PackCode *code) {
+  Tuple *t = dict_find(iter, MESSAGE_KEY_PackCodes);
+  return t && pack_code_read(code, t->value->data, t->length);
+}
+
+/* The pixels in a packed message for `total` pixels, 0 if it is damaged. */
+static uint32_t packed_count(DictionaryIterator *iter, const Tuple *t, const PackCode *code,
+                             uint32_t offset, uint32_t total) {
+  Tuple *c = dict_find(iter, MESSAGE_KEY_PackCount);
+  uint32_t count = c ? c->value->uint32 : 0;
+  if (offset > total || count > total - offset || !pack_check(code, t->value->data, t->length, count)) {
+    APP_LOG(APP_LOG_LEVEL_WARNING, "damaged pixels at %lu", (unsigned long)offset);
+    return 0;
+  }
+  return count;
+}
+
 static void handle_image(DictionaryIterator *iter) {
   Tuple *t;
   uint32_t total = (uint32_t)s_stride * s_screen.h;
@@ -366,6 +391,7 @@ static void handle_image(DictionaryIterator *iter) {
   if ((t = dict_find(iter, MESSAGE_KEY_ImgBegin))) {
     s_expected = (t->value->uint32 == total) ? total : 0;
     s_received = 0;
+    s_packed = read_code(iter, &s_code);
     scatter_begin(total);
     Tuple *id = dict_find(iter, MESSAGE_KEY_ArtId);
     s_pending_id = id ? id->value->uint32 : 0;
@@ -388,6 +414,23 @@ static void handle_image(DictionaryIterator *iter) {
       }
       if (offset + len > s_received) {
         s_received = offset + len;
+      }
+      layer_mark_dirty(s_art_layer);
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_ImgPacked)) && s_expected && s_packed && s_art) {
+    Tuple *o = dict_find(iter, MESSAGE_KEY_ImgOffset);
+    uint32_t offset = o ? o->value->uint32 : s_received;
+    /* After a gap the painting can't become complete, so don't count it. */
+    uint32_t count = offset <= s_received ? packed_count(iter, t, &s_code, offset, s_expected) : 0;
+    if (count) {
+      uint8_t *dst = gbitmap_get_data(s_art);
+      PackReader reader = { .data = t->value->data, .size = t->length };
+      for (uint32_t i = 0; i < count; i++) {
+        dst[scatter(offset + i, s_expected)] = pack_next(&s_code, &reader);
+      }
+      if (offset + count > s_received) {
+        s_received = offset + count;
       }
       layer_mark_dirty(s_art_layer);
     }
@@ -1059,6 +1102,24 @@ static void queue_insert(uint32_t id, int32_t from, uint8_t slot, bool again) {
   queue_save();
 }
 
+/* Unpack a message of the painting being received into its storage slot. */
+static bool store_packed(const Tuple *t, uint32_t offset, uint32_t count) {
+  uint8_t piece[PERSIST_DATA_MAX_LENGTH];
+  PackReader reader = { .data = t->value->data, .size = t->length };
+  uint32_t key = slot_key(s_incoming.slot) + offset / PERSIST_DATA_MAX_LENGTH;
+  for (uint32_t done = 0; done < count; key++) {
+    uint32_t n = 0;
+    while (n < sizeof(piece) && done < count) {
+      piece[n++] = pack_next(&s_incoming.code, &reader);
+      done++;
+    }
+    if (persist_write_data(key, piece, n) != (int)n) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static void handle_queue(DictionaryIterator *iter) {
   Tuple *t;
   uint32_t total = art_size();
@@ -1113,6 +1174,7 @@ static void handle_queue(DictionaryIterator *iter) {
                            ? (uint8_t)every->value->int32 : EveryNone;
       s_incoming.size = total;
       s_incoming.next = 0;
+      s_incoming.packed = read_code(iter, &s_incoming.code);
     }
     if (s_incoming.slot < 0) {
       APP_LOG(APP_LOG_LEVEL_WARNING, "not queueing painting (%lu bytes, %d queued)",
@@ -1141,6 +1203,25 @@ static void handle_queue(DictionaryIterator *iter) {
         }
       }
       s_incoming.next = offset + len;
+    }
+  }
+
+  /* The same, packed: unpacked piece by piece, stored like the others. */
+  if ((t = dict_find(iter, MESSAGE_KEY_QueuePacked)) && s_incoming.slot >= 0) {
+    Tuple *o = dict_find(iter, MESSAGE_KEY_ImgOffset);
+    uint32_t offset = o ? o->value->uint32 : s_incoming.next;
+    if (offset >= s_incoming.next) {
+      uint32_t count = s_incoming.packed && offset == s_incoming.next && offset % PERSIST_DATA_MAX_LENGTH == 0
+                         ? packed_count(iter, t, &s_incoming.code, offset, s_incoming.size) : 0;
+      if (!count) {
+        APP_LOG(APP_LOG_LEVEL_WARNING, "queued painting: unexpected chunk at %lu", (unsigned long)offset);
+        s_incoming.slot = -1;
+      } else if (!store_packed(t, offset, count)) {
+        APP_LOG(APP_LOG_LEVEL_WARNING, "could not store the queued painting");
+        s_incoming.slot = -1;
+      } else {
+        s_incoming.next = offset + count;
+      }
     }
   }
 

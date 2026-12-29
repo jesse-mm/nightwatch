@@ -23,6 +23,7 @@ var settingsLib = require('./settings');
 var png = require('./png');
 var Catalog = require('./catalog');
 var permissions = require('./permissions');
+var pack = require('./pack');
 var drafts = require('./draft');
 // Where the settings page and the catalog files are hosted (static files; no
 // server of our own): SETTINGS_URL/ and SETTINGS_URL/catalog/.
@@ -249,7 +250,7 @@ function pump() {
 /** The parts of a painting on its way to the screen (not one sent ahead). */
 function isImage(item) {
   return item.message.ImgBegin !== undefined || item.message.ImgChunk !== undefined ||
-    item.message.ImgEnd !== undefined;
+    item.message.ImgPacked !== undefined || item.message.ImgEnd !== undefined;
 }
 
 /**
@@ -371,15 +372,23 @@ function sendImage(bytes, always) {
   queue = queue.filter(function (item) {
     return !isImage(item);
   });
-  enqueue({ ImgBegin: bytes.length, ArtId: id });
   // Shuffled, so the painting dissolves in on the watch (see scatter.js).
   var stream = scatter.shuffle(bytes);
-  for (var offset = 0; offset < stream.length; offset += watch.chunk) {
-    // A plain Array: what Pebble.sendAppMessage expects for byte arrays.
-    enqueue({
-      ImgOffset: offset,
-      ImgChunk: Array.prototype.slice.call(stream, offset, offset + watch.chunk)
+  var packed = watch.packing ? pack.pack(stream, watch.chunk, 1) : null;
+  if (packed) {
+    enqueue({ ImgBegin: bytes.length, ArtId: id, PackCodes: packed.table });
+    packed.pieces.forEach(function (piece) {
+      enqueue({ ImgOffset: piece.offset, PackCount: piece.count, ImgPacked: piece.data });
     });
+  } else {
+    enqueue({ ImgBegin: bytes.length, ArtId: id });
+    for (var offset = 0; offset < stream.length; offset += watch.chunk) {
+      // A plain Array: what Pebble.sendAppMessage expects for byte arrays.
+      enqueue({
+        ImgOffset: offset,
+        ImgChunk: Array.prototype.slice.call(stream, offset, offset + watch.chunk)
+      });
+    }
   }
   enqueue({ ImgEnd: 1 });
   watchArtId = id;
@@ -1351,15 +1360,25 @@ function sendAhead(entry, bytes) {
     unconfirmed.push(id);
   }
   // QueueEvery: when the watch may show it again if the phone stays away.
-  enqueueBackground({ QueueBegin: bytes.length, ArtId: id, QueueFrom: entry.from,
-    QueueEvery: QUEUE_EVERY[String(entry.period).split(':')[0]] || 0 }, id);
+  var begin = { QueueBegin: bytes.length, ArtId: id, QueueFrom: entry.from,
+    QueueEvery: QUEUE_EVERY[String(entry.period).split(':')[0]] || 0 };
   // The watch writes each chunk straight to storage, in 256-byte pieces.
-  var chunk = Math.floor(watch.chunk / 256) * 256;
-  for (var offset = 0; offset < bytes.length; offset += chunk) {
-    enqueueBackground({
-      ImgOffset: offset,
-      QueueChunk: Array.prototype.slice.call(bytes, offset, offset + chunk)
-    }, id);
+  var packed = watch.packing ? pack.pack(bytes, watch.chunk, 256) : null;
+  if (packed) {
+    begin.PackCodes = packed.table;
+    enqueueBackground(begin, id);
+    packed.pieces.forEach(function (piece) {
+      enqueueBackground({ ImgOffset: piece.offset, PackCount: piece.count, QueuePacked: piece.data }, id);
+    });
+  } else {
+    enqueueBackground(begin, id);
+    var chunk = Math.floor(watch.chunk / 256) * 256;
+    for (var offset = 0; offset < bytes.length; offset += chunk) {
+      enqueueBackground({
+        ImgOffset: offset,
+        QueueChunk: Array.prototype.slice.call(bytes, offset, offset + chunk)
+      }, id);
+    }
   }
   // Delivered is not stored: the watch's QueueReport says what it keeps.
   enqueueBackground({ QueueEnd: 1, ArtId: id }, id);
@@ -1569,7 +1588,8 @@ Pebble.addEventListener('appmessage', function (e) {
     round: p.IsRound,
     chunk: p.ChunkSize,
     is24h: p.Is24h,
-    queueCap: p.QueueCap || 0
+    queueCap: p.QueueCap || 0,
+    packing: p.Packing === 1
   };
   watchArtId = p.ArtId || 0;
   watchQueue = unpackIds(p.QueueIds);

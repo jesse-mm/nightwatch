@@ -53,10 +53,11 @@ the browser.
    vendored `vendor/tiny-inflate.js`), tones it (`render.js` `tone`), caches
    the toned crop in `localStorage`, renders it with the color tuning and frame
    (`render.js` `compose`), and streams the bytes to the watch in chunks
-   (`ImgBegin`, `ImgOffset`+`ImgChunk` × n, `ImgEnd`). Changing tuning or frame
+   (`ImgBegin`, `ImgOffset`+`ImgPacked` × n, `ImgEnd`; see
+   [packed pixels](#packed-pixels-packjs-unpackc)). Changing tuning or frame
    later just re-renders the cached crop.
-5. The watch `memcpy`s each chunk into the bitmap and redraws, so the painting
-   appears row by row. Each painting carries an id (a hash of its bytes).
+5. The watch unpacks each message into the bitmap and redraws. The pixels come in
+   a shuffled order (`scatter.js`), so the painting dissolves in. Each painting carries an id (a hash of its bytes).
    Where an app may store enough (1 MB on Pebble Time 2, Round 2 and 2 Duo;
    older watches have 4 KB), the watch saves the painting on exit (`ArtMeta`
    plus 256-byte pieces) and shows it straight away on the next launch, e.g.
@@ -66,6 +67,23 @@ the browser.
 7. Where the watch has room, the phone also sends it the next few paintings
    ahead of time, so a new one is hung on time without the phone; see
    [paintings sent ahead](#paintings-sent-ahead).
+
+### Packed pixels (`pack.js`, `unpack.c`)
+
+A pixel is one byte with one of 64 colors. The phone gives each color of a
+painting a code of 1 to 15 bits, short for frequent colors (canonical Huffman).
+`PackCodes` holds the 64 code lengths, 4 bits each, and goes with `ImgBegin` or
+`QueueBegin`. Each message holds `PackCount` pixels from `ImgOffset` on. It starts
+on a full byte, so the watch can unpack it without the others.
+
+The watch checks a message before it writes a pixel. If the data does not match
+the pixel count, or if an earlier message is missing, it ignores the message, and
+the painting does not count as complete. Paintings sent ahead are unpacked before
+they go to storage, 256 pixels at a time.
+
+The phone packs only if the watch says `Packing` in its Hello and if the result is
+smaller. Otherwise it sends the bytes as they are (`ImgChunk`, `QueueChunk`).
+`pack.test.js` compiles `unpack.c` and compares the pixels.
 
 ### Paintings sent ahead
 
@@ -81,7 +99,7 @@ Hello; older watches report 0 and work as before.
   and keeps them in `nw-queue`, one download at a time. It renders each with
   the current frame and tuning and streams it in the background, after
   anything else waiting (`QueueBegin` with `ArtId` and `QueueFrom`, the Unix
-  time the period starts; `ImgOffset` + `QueueChunk` in 256-byte multiples;
+  time the period starts; `ImgOffset` + `QueuePacked` in multiples of 256 pixels;
   `QueueEnd` with `ArtId`). The watch answers each `QueueEnd` with
   `QueueReport`: that painting's `ArtId` and the ids it keeps now. Only then
   does the phone count the painting as stored; one the watch could not store
@@ -198,7 +216,7 @@ The phone pushes `{type: 'status', session, seq, state}`. The state is
   page, the phone asks for a new Hello after 30 seconds, and then less often.
 
 It uses no extra memory on the watch and no new AppMessage keys. Each look or
-painting change sends one bitmap (24 KB on basalt, 68 KB on gabbro).
+painting change sends one packed bitmap (about 10 KB on basalt, 28 KB on gabbro).
 
 ### Settings and looks on the phone (`settings.js`, `looks.js`)
 
@@ -271,7 +289,7 @@ Pebble apps have little RAM (64 KB on basalt). Decoding a PNG on the watch
 needs the compressed file *and* the decoded bitmap in memory at once, plus
 decoder work space. So the phone decodes the PNG and sends bytes already in the
 watch's own layout: the only large allocation on the watch is the bitmap
-itself. The trade-off is transfer size (24 KB for basalt, 46 KB for emery),
+itself. The trade-off is transfer size (about 10 KB for basalt, 19 KB for emery, packed),
 which takes a few seconds over Bluetooth. Watches with 4 KB of app storage
 can't keep the painting between launches, so the phone caches it and sends it
 again on each launch.
@@ -577,6 +595,9 @@ can be deleted by hand.
 | `QueueKeep` | phone → watch | the ids to keep queued; the others are dropped |
 | `QueueShow` | phone → watch | hang this queued painting now |
 | `QueueEvery` | phone → watch | with `QueueBegin`: the rotation (1 daily, 2 weekly, 3 monthly), so the watch can show its paintings again while the phone is away; 0 or missing = no repeat |
+| `Packing` | watch → phone | with Hello: 1 = the watch can unpack pixels |
+| `PackCodes` | phone → watch | with `ImgBegin` or `QueueBegin`: the 64 code lengths (32 bytes) |
+| `PackCount`, `ImgPacked`, `QueuePacked` | phone → watch | with `ImgOffset`: the number of pixels, and the packed pixels of the painting on show or of one sent ahead |
 | `PermissionHint` | phone → watch | 1 = show the hint that the user must allow internet access, 0 = hide it; the watch also hides it when it says Hello 1 |
 | `QueueReport` | watch → phone | answer to `QueueEnd`: the number kept, `ArtId` of the painting it answers, and `QueueIds` |
 

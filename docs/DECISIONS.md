@@ -229,3 +229,26 @@ the watch keeps its painting. A new catalog still needs no new app (P8), but a
 new image host or a new address for the settings page does. The hint covers a
 small part of the painting, but only until the user answers (P3). There is one
 more message key (`PermissionHint`).
+
+## DEC-012: The phone packs the pixels, the watch unpacks them
+
+- Date: 2026-12-29
+- Status: Accepted
+- Links: OpenSpec change `packed-paintings` (design.md),
+  [ARCHITECTURE.md](ARCHITECTURE.md#packed-pixels-packjs-unpackc)
+
+Context: A new painting takes a few seconds to reach the watch, one Bluetooth
+message at a time. PebbleOS already uses its fastest Bluetooth mode for these
+messages, so only less data can help. A pixel has one of 64 colors, and a few
+colors cover most of a painting.
+
+Decision: The phone packs the pixels with one Huffman code per painting (short
+codes for frequent colors). The watch unpacks each message on its own, for the
+painting on show and for paintings sent ahead. The pixels, their order and the
+stored bitmap stay the same. Principle P5 now permits unpacking. Image formats
+such as PNG stay on the phone.
+
+Consequences: A painting needs about 42 % of the data (six Featured paintings
+per screen, default colors). The watch app uses 1.4 KB more memory, mostly for
+code. The same code exists twice, in JavaScript and in C, so a test compiles the C
+code and compares the pixels. There are five more message keys.

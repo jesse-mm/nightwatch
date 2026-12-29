@@ -101,7 +101,7 @@ Alternatives considered:
 | Stack | About 300 bytes for the storage buffer, only for paintings sent ahead |
 | Time | About 3.4 bits per pixel, read bit by bit, twice (D5) |
 
-Code size is part of the memory of an app. Task 1.2 records the free memory on basalt before the change, and task 3.4 records it after.
+Code size is part of the memory of an app. The total cost is 1.4 KB, mostly code (see Findings).
 
 ### D8. Change principle P5 and log the decision
 
@@ -133,5 +133,22 @@ Add DEC-012 to `docs/DECISIONS.md` with the numbers above.
 There is no data migration.
 
 ## Findings
+
+- 2026-12-29: The user asked to test this change together with `live-settings-sync` and `declare-app-permissions`. The code therefore exists before the measurement of task 1.1. A temporary build sends every second painting packed and the others as before, so one test gives both numbers. The decision of task 1.1 still applies.
+
+- Free app memory in the emulator, with the same log line in both versions:
+
+| | basalt | chalk | emery | gabbro |
+|---|---|---|---|---|
+| Before | 25,640 B | 17,504 B | 69,576 B | 47,648 B |
+| After | 24,240 B | 16,104 B | not logged | 46,248 B |
+
+The size of the built app grew by 1,396 bytes on all four, emery included.
+
+- Emulator, all four platforms: the watch compared the fingerprint (`ArtId`) of every finished painting with its own pixels. All were correct, packed and plain.
+
+- Emulator, emery and gabbro: with a phone that did not answer, the watch showed the stored painting at midnight, with correct pixels.
+
+- Packing takes the phone code about 5 to 20 ms longer per painting in the emulator. Real phones can differ.
 
 ## Rollout log
