@@ -1,5 +1,5 @@
 // The domains the watchface declares must be the ones it uses: the Pebble app
-// blocks every other one (docs/DEPLOY.md, "Permissions").
+// asks about every other one without a reason (docs/DEPLOY.md, "Permissions").
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
@@ -10,21 +10,29 @@ const require = createRequire(import.meta.url);
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const declared = JSON.parse(read('watchface/package.json')).pebble.usesPermissions;
 
+// Cloudflare adds its Web Analytics script to the live page; it isn't in site/.
+const METRICS = 'static.cloudflareinsights.com';
+const domains = (list) => list.flatMap((p) => p.parameters.domains).sort();
+
 describe('usesPermissions', () => {
-  test('declares exactly the domains the app loads from', () => {
+  test('requires exactly the domains the app loads from', () => {
     const { SETTINGS_URL } = require('../src/pkjs/config.production.js');
     const [, iiifPrefix] = /IIIF_PREFIX: &str = "([^"]+)"/.exec(read('generator/src/bundle.rs'));
     const used = [iiifPrefix, SETTINGS_URL].map((url) => new URL(url).hostname);
     // The phone asks about this address before it has a catalog.
     assert.equal(/IIIF_URL = '([^']+)'/.exec(read('watchface/src/pkjs/index.js'))[1], iiifPrefix);
     assert.deepEqual(declared.map((p) => p.name), declared.map(() => 'Internet'));
-    assert.deepEqual(declared.flatMap((p) => p.parameters.domains).sort(), used.sort());
+    assert.deepEqual(domains(declared.filter((p) => p.required)), used.sort());
   });
 
-  test('gives each permission a reason and marks it required', () => {
+  test('has only the user metrics as an optional domain', () => {
+    assert.deepEqual(domains(declared.filter((p) => !p.required)), [METRICS]);
+  });
+
+  test('gives each permission a reason and says whether it is required', () => {
     for (const permission of declared) {
       assert.ok(permission.reason);
-      assert.equal(permission.required, true);
+      assert.equal(typeof permission.required, 'boolean');
     }
   });
 });

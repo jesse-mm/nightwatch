@@ -387,18 +387,23 @@ painting.
 ### Permissions
 
 The Pebble app blocks each request to a domain that the user has not allowed.
-`usesPermissions` in `watchface/package.json` declares the two domains that the
+`usesPermissions` in `watchface/package.json` requires the two domains that the
 phone code and the settings page load from: `iiif.micr.io` and the host of
 `SETTINGS_URL`. A test keeps the list equal to the hosts in the code.
 
 - **Asking.** The Pebble app asks when the user installs NightWatch. After an
   update from 1.2.0 or older, which had automatic access, it asks with a
   notification while the watchface runs.
+- **User metrics.** Cloudflare adds its Web Analytics script to the live
+  settings page. Its domain, `static.cloudflareinsights.com`, is declared as
+  optional: everything works without it, and it never gives a hint on the watch.
+  The Pebble app asks about it when the page first loads the script. An
+  undeclared domain gives the same question, but without a reason.
 - **Until the user allows it.** A blocked request ends as a network error, so
   the watch keeps its painting and the phone tries again after 2, 5, 15 and then
   every 30 minutes. It does not mark a pinned painting as unavailable.
 - **Hint on the watch** (`permissions.js`). At each Hello and after a failed
-  download, the phone asks the Pebble app for the state of both domains
+  download, the phone asks the Pebble app for the state of both required domains
   (`Pebble.permissions.query`). While the user has not answered, the watch shows
   "Allow internet in the Pebble app" (Dutch if the watch is set to Dutch) in a
   small box, together with the time and on the side away from it. After "Deny",

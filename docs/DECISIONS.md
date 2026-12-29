@@ -207,7 +207,7 @@ before. Wait times, one download at a time and a small crop cache limit this
 (P7). Older phone apps and watchfaces keep the old behavior. If the phone goes
 away during a draft, the watch shows the draft until they connect again.
 
-## DEC-011: The app declares its two internet domains
+## DEC-011: The app declares its internet domains
 
 - Date: 2026-12-27
 - Status: Accepted
@@ -220,7 +220,9 @@ automatic access, but Pebble deprecated it.
 
 Decision: Store builds are version 2 and declare `iiif.micr.io` and the host of
 the settings page, each with its own reason. Development builds stay version 1,
-because a settings page on the local network cannot be declared. A test and the
+because a settings page on the local network cannot be declared. One more domain,
+`static.cloudflareinsights.com`, is optional: it serves the script for the user
+metrics, which Cloudflare adds to the live settings page. A test and the
 release script check the declaration. While the user has not answered, the watch
 shows a small hint together with the time.
 

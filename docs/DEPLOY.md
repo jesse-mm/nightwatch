@@ -51,7 +51,10 @@ otherwise; `NIGHTWATCH_ENV=dev` or `production` forces one. The build writes
 only the domains declared in `usesPermissions` in `watchface/package.json`:
 `iiif.micr.io` (the paintings) and `nightwatch.linthor.st` (the catalog and the
 settings page). If you host your own copy, change the second one to the domain
-of your `SETTINGS_URL`; `npm test` compares them. Build for the store with SDK
+of your `SETTINGS_URL`; `npm test` compares them. A third one is optional:
+`static.cloudflareinsights.com`, for the user metrics. Cloudflare adds that
+script (Web Analytics) to the live page; it isn't in `site/`. If your copy
+doesn't use Web Analytics, remove the entry and its test. Build for the store with SDK
 4.44 or later: older SDKs don't mark the app as `manifestVersion` 2. A dev build
 has the old permission model (`manifestVersion` 1), because a page on your
 local network can't be declared. See

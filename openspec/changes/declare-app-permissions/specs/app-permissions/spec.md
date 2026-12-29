@@ -11,18 +11,22 @@ The store version SHALL declare each internet domain that the phone code or the 
 
 #### Scenario: Store version
 - **WHEN** the Pebble app reads the permissions of the store version
-- **THEN** it finds internet access to `iiif.micr.io` and `nightwatch.linthor.st`, and nothing else
+- **THEN** it finds required internet access to `iiif.micr.io` and `nightwatch.linthor.st`, optional internet access to `static.cloudflareinsights.com`, and nothing else
 
-#### Scenario: Both domains are allowed
-- **WHEN** the user allows both domains
+#### Scenario: All domains are allowed
+- **WHEN** the user allows all three domains
 - **THEN** new paintings, the catalog and the settings page load without another permission request
 
+#### Scenario: User metrics are not allowed
+- **WHEN** the user allows the two required domains and denies `static.cloudflareinsights.com`
+- **THEN** new paintings, the catalog, the settings page and Save work, and the watch shows no hint
+
 ### Requirement: Each permission has a reason
-Each declared domain SHALL have a short reason that says what the app does with it, and SHALL be marked as required.
+Each declared domain SHALL have a short reason that says what the app does with it. The domains for the paintings, the catalog and the settings page SHALL be marked as required, and the domain for user metrics as optional.
 
 #### Scenario: Install from the store
 - **WHEN** the user installs NightWatch in a Pebble app that shows permission reasons
-- **THEN** the user sees a separate reason for the paintings, and for the painting list and settings page
+- **THEN** the user sees a separate reason for the paintings, for the painting list and settings page, and for the user metrics
 
 ### Requirement: The watch keeps its painting without permission
 If a domain is not allowed, the watch SHALL keep the current painting. The app SHALL try again later and SHALL NOT treat a painting as removed because of a missing permission.
