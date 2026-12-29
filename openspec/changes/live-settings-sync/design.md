@@ -198,6 +198,14 @@ There is no data migration.
 
 - 2026-12-29: First test on a real phone and watch, with a dev build that also contained `declare-app-permissions`. The page came from the computer on the local network. The user reported that the test works. The server log shows two openings of the settings page.
 
-- Not recorded yet from that test: the phone system, the app version, the time until a new painting is on the watch, and separate results for the back arrow, a locked phone and a lost connection. Tasks 1.1, 1.2 and 4.4 stay open until then.
+- Setup of that test: Android 17, Pebble app 2.2.0.5, Pebble Time 2. The user reported these results:
+  - The back arrow: the saved state came back on the watch after about 20 seconds, as in D9.
+  - A locked phone with the page open: no problem.
+  - Bluetooth off: the Pebble app closes the settings page. The user accepts this. We have no separate result for the watch after Bluetooth returned.
+  - A new painting takes a few seconds and dissolves in. This is an estimate, not a measurement.
+
+- Task 4.4 stays open for the measured time and for the watch after a lost connection.
+
+- Speed of a new painting: `app_comm_set_sniff_interval` does not help. The PebbleOS source of 2026-12-26 ignores it and already uses its fastest response time for app messages. Packing can help. For eight Featured paintings on emery, deflate made the shuffled 45.6 KB bitmap 22.3 KB on average, and 12.4 KB in row order.
 
 ## Rollout log
