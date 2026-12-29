@@ -211,6 +211,7 @@ main {
 }
 
 a.text-button { text-align: center; text-decoration: none; }
+.row:not(.stacked) > .text-button { margin-top: 0; }
 
 .text-button[aria-pressed="true"] {
   border-color: var(--gilt);
