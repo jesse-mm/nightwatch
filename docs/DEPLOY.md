@@ -71,7 +71,7 @@ local `SETTINGS_URL` and the debug pane. Bump `version` in
 upload `docs/images/icon/icon-144.png` and `icon-48.png`. The watch's menu
 icon is `watchface/resources/images/menu-icon.png` (25×25). All of them come
 from `python3 scripts/make-icon.py` (needs Pillow). If you change the design,
-edit that script and run it again.
+edit that script and run it again. It also makes an 80×80 icon (`icon-80.png`).
 
 ### Releases
 
