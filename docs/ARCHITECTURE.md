@@ -156,6 +156,50 @@ changed, so the midnight Hello does nothing on most days for weekly/monthly.
   it's unpinned. The settings page hands the phone the pinned painting's row,
   so the phone needs no catalog file for it.
 
+### Live changes from the settings page (`live.js`, `draft.js`)
+
+While the settings page is open, the watch shows each change. The change is a
+draft until the user taps Save. The page sends drafts through the message
+channel that the Pebble phone app gives to settings pages, so this needs no
+server. If the phone app or the watchface has no channel, the watch changes
+only on Save.
+
+```
+page (live.js)  -- Pebble.sendMessage('pkjs', draft) -->  phone (draft.js, index.js)  -->  watch
+                <----- Pebble.sendConfigMessage(status) --
+```
+
+| Page message | Content | Reply |
+|---|---|---|
+| `hello` | `protocol: 1`, `session` | `{ok, protocol: 1}` |
+| `draft` | `session`, `seq`, `version`, `settings` (all), `artKey`, `rows` | `{ok}` |
+| `alive` (every 5 s) | `session`, `seq` | `{ok, needDraft}` |
+| `cancel` | `session` | `{ok}` |
+
+The phone pushes `{type: 'status', session, seq, state}`. The state is
+`sending`, `shown`, `unreachable` or `failed`.
+
+- **Waiting.** The page sends a draft after the last change: 150 ms for time
+  and date settings, 500 ms for a look or another painting. It sends nothing
+  while the user drags the painting.
+- **Draft.** The draft is only in the memory of the phone code. `localStorage`
+  does not change. The last three crops stay in memory, so a new color, Undo and
+  Save need no download. One download runs at a time, and the phone never sends
+  an outdated crop.
+- **Paintings sent ahead** and the rotation wait while a draft is active. A draft
+  always goes to the watch as a bitmap, never as `QueueShow`, so the stored
+  paintings stay as they are.
+- **Save** uses `webviewclosed` with the complete result, as before.
+- **Cancel** puts the saved settings and painting back without a download. The
+  same happens after 20 seconds without a message, for example after the back
+  arrow. If the page comes back, the phone asks for the draft again (`needDraft`).
+- **Watch away.** If a message fails five times, the page shows
+  `unreachable`, and the phone tries again with the next `alive`. Without an open
+  page, the phone asks for a new Hello after 30 seconds, and then less often.
+
+It uses no extra memory on the watch and no new AppMessage keys. Each look or
+painting change sends one bitmap (24 KB on basalt, 68 KB on gabbro).
+
 ### Settings and looks on the phone (`settings.js`, `looks.js`)
 
 The phone keeps two things in `localStorage`, both versioned JSON described by
@@ -321,6 +365,33 @@ pinned one). It loads an era file only for "Hang a different painting", and
 all files only when pinning by object number a painting that isn't among the
 loaded ones (rare). On save it sends back the `rows` of the hung or pinned
 painting.
+
+### Permissions
+
+The Pebble app blocks each request to a domain that the user has not allowed.
+`usesPermissions` in `watchface/package.json` declares the two domains that the
+phone code and the settings page load from: `iiif.micr.io` and the host of
+`SETTINGS_URL`. A test keeps the list equal to the hosts in the code.
+
+- **Asking.** The Pebble app asks when the user installs NightWatch. After an
+  update from 1.2.0 or older, which had automatic access, it asks with a
+  notification while the watchface runs.
+- **Until the user allows it.** A blocked request ends as a network error, so
+  the watch keeps its painting and the phone tries again after 2, 5, 15 and then
+  every 30 minutes. It does not mark a pinned painting as unavailable.
+- **Hint on the watch** (`permissions.js`). At each Hello and after a failed
+  download, the phone asks the Pebble app for the state of both domains
+  (`Pebble.permissions.query`). While the user has not answered, the watch shows
+  "Allow internet in the Pebble app" (Dutch if the watch is set to Dutch) in a
+  small box, together with the time and on the side away from it. After "Deny",
+  it shows only if there is no painting. The phone looks again every 15 seconds
+  while the hint is on, and loads a due painting as soon as both are allowed. Pebble
+  apps without this query get no hint.
+- **Links to other websites.** The settings page can't open them itself.
+  `site/links.js` asks the Pebble app to open them in the browser
+  (`Pebble.openUrl`); in a normal browser they are normal links.
+- **Dev builds** use the old model (`manifestVersion` 1, set by `wscript`), so
+  the settings page can load from a computer on the local network.
 
 ### Translations (settings page)
 
@@ -506,6 +577,7 @@ can be deleted by hand.
 | `QueueKeep` | phone → watch | the ids to keep queued; the others are dropped |
 | `QueueShow` | phone → watch | hang this queued painting now |
 | `QueueEvery` | phone → watch | with `QueueBegin`: the rotation (1 daily, 2 weekly, 3 monthly), so the watch can show its paintings again while the phone is away; 0 or missing = no repeat |
+| `PermissionHint` | phone → watch | 1 = show the hint that the user must allow internet access, 0 = hide it; the watch also hides it when it says Hello 1 |
 | `QueueReport` | watch → phone | answer to `QueueEnd`: the number kept, `ArtId` of the painting it answers, and `QueueIds` |
 
 ## Known limits
@@ -548,6 +620,8 @@ services and the SDK emulators (basalt, chalk, emery, gabbro):
 
 Still to check on a real watch:
 
+- **Permissions.** On a phone, check the update from 1.2.0 to a store build: the
+  questions, the wait for a new painting after "Allow", and a denied domain.
 - **Paintings sent ahead.** Checked in the gabbro emulator: three paintings
   stored, one hung at midnight with the phone disconnected, a failed store
   sent again, an unreadable slot falling back to the painting before. On a

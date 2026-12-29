@@ -1,6 +1,7 @@
 // NightWatch settings page.
 // Opened by the phone app with the current state in the URL hash, and closed by
 // navigating to `return_to` (emulator) or `pebblejs://close#` with the result.
+// Meanwhile the watch follows the page where the phone app allows it (live.js).
 
 const DEFAULTS = window.NightWatchSettings.DEFAULTS;
 // Translated text (i18n.js, translations/*.json). i18n.js loads this file once
@@ -42,12 +43,14 @@ let lookTouched = false;
 // shown again (Undo); others without a saved look start from the defaults.
 const initialFresh = Object.fromEntries(window.NightWatchLooks.FRESH.map((k) => [k, settings[k]]));
 const freshDefaults = Object.fromEntries(window.NightWatchLooks.FRESH.map((k) => [k, DEFAULTS[k]])); // the reader changed the look: the phone saves it with the painting
-// A painting picked on this page; only hung on the watch when saved.
+// A painting picked on this page; only hung for good when saved.
 let chosen = null;
 // The painting the label currently describes (for the viewer).
 let shown = art;
 
 const $ = (id) => document.getElementById(id);
+// Sends changes to the watch while the page is open; set up at the end.
+let live = null;
 
 // ---------------- preview ----------------
 
@@ -151,6 +154,7 @@ applyPreviewLight();
 
 /** Draw the watch's pixels for the current crop, tuning and frame. */
 function draw() {
+  live?.changed();
   if (!crop) return;
   updateNudgeButtons();
   let rgb = crop.rgb;
@@ -351,7 +355,7 @@ if (art) {
 
 // ---------------- live preview ----------------
 // Paintings come from the catalog and their crops straight from the
-// Rijksmuseum's IIIF server. Nothing reaches the watch until Save.
+// Rijksmuseum's IIIF server. The watch shows it too (live.js), or on Save.
 
 let requestId = 0;
 
@@ -420,11 +424,12 @@ async function loadPreview(choose, { pick = false, useLook = true } = {}) {
       if (otherCrop) return loadPreview(byKey(meta.key), { pick, useLook: false });
     }
     if (pick) chosen = meta;
+    live?.changed();
     await showPainting(meta);
     if (id !== requestId) return null;
     if (before && before.key !== meta.key) undoStack.push(before);
     showLabel(meta);
-    const hint = chosen ? t('status.chosen') : '';
+    const hint = chosen ? t(live?.isLive() ? 'status.chosenLive' : 'status.chosen') : '';
     setStatus(look ? `${hint} ${t('status.usingLook')}`.trim() : hint);
     updateShuffle();
     return meta;
@@ -535,7 +540,7 @@ async function pinPainting(q) {
   if (!meta) throw new Error(t('pin.loadFailed'));
   settings.pinned = meta.key;
   showPinned(meta.title);
-  $('pin-status').textContent = t('pin.done', { title: meta.title || t('art.untitled') });
+  $('pin-status').textContent = t(live?.isLive() ? 'pin.doneLive' : 'pin.done', { title: meta.title || t('art.untitled') });
   update();
   return meta;
 }
@@ -859,6 +864,7 @@ document.querySelectorAll('input.number[data-key]').forEach((input) => {
   // Accept typing freely; tidy the value up when the field is left.
   input.addEventListener('input', () => {
     if (input.value !== '') settings[key] = clampMinutes(input.value);
+    live?.changed();
     $('minutes-unit').textContent = t('showFor.unit', { count: settings[key] });
   });
   input.addEventListener('change', show);
@@ -983,6 +989,7 @@ for (const el of [canvas, $('mini-art')]) {
     const v = currentView();
     if (!v || !el.classList.contains('draggable')) return;
     drag = { x: e.clientX, y: e.clientY, v, perPx: watch.w / el.clientWidth };
+    live?.hold(true);
     el.setPointerCapture(e.pointerId);
   });
   el.addEventListener('pointermove', (e) => {
@@ -992,7 +999,9 @@ for (const el of [canvas, $('mini-art')]) {
     setFocus(drag.v.cx - (dx / watch.w) * drag.v.w, drag.v.cy - (dy / watch.h) * drag.v.h);
   });
   const end = () => {
+    if (!drag) return;
     drag = null;
+    live?.hold(false);
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
@@ -1167,6 +1176,7 @@ new IntersectionObserver(
 function update() {
   applyVisibility();
   renderPreview();
+  live?.changed();
 }
 
 update();
@@ -1184,12 +1194,14 @@ function returnTo() {
 
 /** Hand the result to the phone; the page closes. */
 function sendToPhone(result) {
+  live.stop();
   document.location = returnTo() + encodeURIComponent(JSON.stringify(result));
 }
 
 function saveToWatch() {
   sendToPhone({
     version: window.NightWatchSettings.VERSION,
+    session: live.isLive() ? live.session : undefined,
     settings,
     artKey: chosen ? chosen.key : null,
     // Catalog rows for the painting to hang and the pinned one, so the phone
@@ -1202,6 +1214,42 @@ function saveToWatch() {
 }
 
 $('save').addEventListener('click', saveToWatch);
+
+// Cancel: the phone puts the saved state back on the watch; closing without a
+// result changes nothing.
+$('cancel').addEventListener('click', async () => {
+  $('cancel').disabled = $('save').disabled = true;
+  await live.cancel();
+  document.location = returnTo();
+});
+
+// ---------------- live changes ----------------
+
+live = window.NightWatchLive.create({
+  pebble: window.Pebble,
+  snapshot: () => ({
+    version: window.NightWatchSettings.VERSION,
+    settings,
+    artKey: currentKey() || null,
+    rows: rowsFor([currentKey(), settings.pinned]),
+  }),
+  onLive: () => {
+    // The texts that promise nothing before Save get their live version.
+    document.documentElement.classList.add('live');
+    $('save').textContent = t('save.live');
+    $('live-status').hidden = false;
+    $('live-status').textContent = t('live.ready');
+    if (chosen) setStatus(t('status.chosenLive'));
+  },
+  onStatus: (status) => {
+    $('live-status').textContent = t(`live.${status}`);
+    $('live-status').dataset.state = status;
+  },
+});
+document.addEventListener('visibilitychange', () => {
+  // Back from the background: the phone may have restored the saved state.
+  if (document.visibilityState === 'visible') live.resume();
+});
 
 // ---------------- debug (?debug=true) ----------------
 // A dev build (DEBUG: true in the phone's config.dev.js) opens the page with

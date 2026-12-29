@@ -156,8 +156,8 @@
   "tour.rotation.body": "How often a new painting arrives, and from which collection. Search for a painting to pin it to your watch.",
   "tour.datetime.title": "Date & time",
   "tour.datetime.body": "What shows on top of the painting, where and how large. Auto hide keeps the painting clear until you flick your wrist.",
-  "tour.save.title": "Save to watch",
-  "tour.save.body": "Nothing changes on your watch until you save. Enjoy the collection!",
+  "tour.save.title": "Save or cancel",
+  "tour.save.body": "Nothing changes on your watch until you save. Cancel closes this page without changes. Enjoy the collection!",
   "utilities.title": "Utilities",
   "backup.title": "Backup",
   "backup.copyTitle": "Copy a backup",
@@ -188,5 +188,15 @@
   "viewer.loading": "Loading…",
   "viewer.failed": "Couldn’t open the viewer ({error}).",
   "viewer.loadError": "could not load the viewer",
-  "save.button": "Save to watch"
+  "save.button": "Save to watch",
+  "status.chosenLive": "Your watch shows this painting. Save to keep it.",
+  "pin.doneLive": "Pinned “{title}”. Save to keep it.",
+  "tour.save.bodyLive": "Your watch shows every change right away. Save keeps them; Cancel puts everything back as it was. Enjoy the collection!",
+  "cancel.button": "Cancel",
+  "save.live": "Save",
+  "live.ready": "Your watch shows your changes as you make them.",
+  "live.sending": "Sending to your watch…",
+  "live.shown": "On your watch. Save to keep it.",
+  "live.unreachable": "Can’t reach your watch right now.",
+  "live.failed": "Couldn’t load this painting for your watch."
 }

@@ -13,8 +13,24 @@ def configure(ctx):
     ctx.load('pebble_sdk')
 
 
+def use_old_permissions(ctx):
+    """Make this build a manifestVersion 1 app (development only).
+
+    A version 2 app's settings page can't load from the local network, so a
+    phone couldn't open the page from your computer. package.json can't have
+    both usesPermissions and manifestVersion 1, so change what the SDK read.
+    """
+    for env in [ctx.env] + list(ctx.all_envs.values()):
+        info = dict(env.PROJECT_INFO)
+        info['manifestVersion'] = 1
+        info.pop('usesPermissions', None)
+        env.PROJECT_INFO = info
+
+
 def write_config(ctx):
     """Point src/pkjs/config.js at config.dev.js or config.production.js.
+
+    Returns which one it is: 'dev' or 'production'.
 
     NIGHTWATCH_ENV=production or dev picks one; without it, dev when
     config.dev.js exists (it's not in git), else production.
@@ -39,11 +55,13 @@ def write_config(ctx):
         with open(path, 'w') as f:
             f.write(text)
     print('NightWatch config: ' + env)
+    return env
 
 
 def build(ctx):
     ctx.load('pebble_sdk')
-    write_config(ctx)
+    if write_config(ctx) == 'dev':
+        use_old_permissions(ctx)
     binaries = []
     cached_env = ctx.env
     for platform in ctx.env.TARGET_PLATFORMS:

@@ -166,6 +166,7 @@ static GFont s_date_font;
 static char s_time_text[12];
 static char s_ampm_text[4];
 static char s_date_text[8];
+static bool s_permission_hint;  /* the user still has to allow internet access */
 
 /* ---------------------------------------------------------------- settings */
 
@@ -204,6 +205,11 @@ static void load_fonts(void) {
 
 static bool any_text_enabled(void) {
   return s_settings.show_time || s_settings.show_date;
+}
+
+/* The hint comes and goes with the time. */
+static bool anything_to_show(void) {
+  return any_text_enabled() || s_permission_hint;
 }
 
 /* -------------------------------------------------------------------- time */
@@ -256,6 +262,9 @@ static void send_hello(int32_t reason) {
   DictionaryIterator *it;
   if (app_message_outbox_begin(&it) != APP_MSG_OK) {
     return;
+  }
+  if (reason == 1) {
+    s_permission_hint = false;  /* the phone answers with the current state */
   }
   dict_write_int32(it, MESSAGE_KEY_Hello, reason);
   dict_write_int32(it, MESSAGE_KEY_ScreenW, s_screen.w);
@@ -315,6 +324,7 @@ static void outbox_failed(DictionaryIterator *it, AppMessageResult reason, void 
 }
 
 static void apply_tap_subscription(void);
+static void reveal(void);
 
 /* The order the painting's bytes arrive in: a fixed shuffle of 0..n-1, so a
  * new painting dissolves in pixel by pixel. Byte k of the transfer belongs at
@@ -441,6 +451,13 @@ static void inbox_received(DictionaryIterator *iter, void *ctx) {
     layer_mark_dirty(s_text_layer);
   }
 
+  if (read_int(iter, MESSAGE_KEY_PermissionHint, &v)) {
+    s_permission_hint = v;
+    apply_tap_subscription();
+    reveal();
+    layer_mark_dirty(s_text_layer);
+  }
+
   handle_image(iter);
   handle_queue(iter);
 }
@@ -481,7 +498,7 @@ static uint32_t reveal_ms(void) {
 
 /* Show the time for the chosen minutes (when "hide until flick" is on). */
 static void reveal(void) {
-  if (!s_settings.hide_until_shake || !any_text_enabled()) {
+  if (!s_settings.hide_until_shake || !anything_to_show()) {
     return;
   }
   s_revealed = true;
@@ -513,7 +530,7 @@ static void backlight_handler(bool on) {
 /* Only listen to the accelerometer and backlight when a setting needs it
  * (battery). */
 static void apply_tap_subscription(void) {
-  bool want = any_text_enabled() && s_settings.hide_until_shake;
+  bool want = anything_to_show() && s_settings.hide_until_shake;
   if (want && !s_tap_subscribed) {
     accel_tap_service_subscribe(tap_handler);
 #ifdef HAS_BACKLIGHT_SERVICE
@@ -606,8 +623,39 @@ static GSize measure(const char *text, GFont font, int16_t max_w) {
                                                GTextOverflowModeFill, GTextAlignmentLeft);
 }
 
+/* A small box at the edge away from the time: the Pebble app is waiting for the
+ * user to allow internet access, and no new paintings arrive until then. */
+static void draw_permission_hint(GContext *ctx, GRect area, bool fading) {
+  bool dutch = strncmp(i18n_get_system_locale(), "nl", 2) == 0;
+  const char *text = dutch ? "Sta internet toe in de Pebble-app"
+                           : "Allow internet in the Pebble app";
+  bool large = area.size.w >= 200;
+  GFont font = fonts_get_system_font(large ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD);
+  int16_t inset = large ? 5 : 4;  /* empty space above the letters */
+
+  int16_t margin = MARGIN + s_settings.text_inset + BOX_PAD;
+  int16_t edge = margin + PBL_IF_ROUND_ELSE(8, 0);
+  int16_t max_w = PBL_IF_ROUND_ELSE(area.size.w * 3 / 5, area.size.w - 2 * margin);
+  GSize size = measure(text, font, max_w);
+  int16_t h = size.h - inset;
+  bool at_bottom = s_settings.text_pos / 3 == RowTop;
+  int16_t top = at_bottom ? area.origin.y + area.size.h - edge - h : area.origin.y + edge;
+  int16_t left = area.origin.x + (area.size.w - size.w) / 2;
+
+  GRect box = GRect(left - BOX_PAD, top - BOX_PAD, size.w + 2 * BOX_PAD, h + 2 * BOX_PAD);
+  graphics_context_set_fill_color(ctx, GColorBlack);
+  graphics_fill_rect(ctx, box, 3, GCornersAll);
+  /* As wide as when measured, so the lines break in the same places. */
+  draw_text(ctx, text, font,
+            GRect(area.origin.x + (area.size.w - max_w) / 2, top - inset, max_w, size.h),
+            GTextAlignmentCenter, true);
+  if (fading) {
+    fade_rect(ctx, box, s_fade_level);
+  }
+}
+
 static void text_update(Layer *layer, GContext *ctx) {
-  if (!any_text_enabled()) {
+  if (!anything_to_show()) {
     return;
   }
   /* Until the first painting arrives, always show the time so the face is
@@ -622,6 +670,15 @@ static void text_update(Layer *layer, GContext *ctx) {
 #else
   GRect area = layer_get_bounds(layer);
 #endif
+
+  bool fading = hiding && s_fade_level < FADE_STEPS && s_art;
+  /* No room for both while the timeline peek covers part of the screen. */
+  if (s_permission_hint && area.size.h == s_screen.h) {
+    draw_permission_hint(ctx, area, fading);
+  }
+  if (!any_text_enabled()) {
+    return;
+  }
 
   const TextSize *size = text_size();
   bool show_time = s_settings.show_time;
@@ -686,7 +743,7 @@ static void text_update(Layer *layer, GContext *ctx) {
     }
   }
 
-  if (hiding && s_fade_level < FADE_STEPS && s_art) {
+  if (fading) {
     /* The box, or the text with its outline and some slack for glyph edges. */
     int16_t pad = BOX_PAD + 2;
     fade_rect(ctx, GRect(left - pad, top - pad, block_w + 2 * pad, block_h + 2 * pad),
