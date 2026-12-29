@@ -73,6 +73,11 @@ icon is `watchface/resources/images/menu-icon.png` (25×25). All of them come
 from `python3 scripts/make-icon.py` (needs Pillow). If you change the design,
 edit that script and run it again. It also makes an 80×80 icon (`icon-80.png`).
 
+**Animated screenshots.** `docs/images/screenshots/<platform>/dissolve.gif`
+shows three paintings that dissolve into each other, at the size that the store
+asks for. `python3 scripts/store-gif.py` (needs Pillow) makes them from the
+screenshots in the same folders.
+
 ### Releases
 
 From a clean `main`, `npm run release` makes a release in one go
