@@ -10,6 +10,8 @@ NightWatch declares nothing. Version 1.2.0 in the store is a version 1 build and
 
 - The watchface declares two internet domains: `iiif.micr.io` for the paintings, and `nightwatch.linthor.st` for the catalog and the settings page. Each one has a short reason and is required.
 
+- It also declares `static.cloudflareinsights.com` as optional, with the reason that it is for user metrics. Cloudflare adds this script to the live settings page.
+
 - **BREAKING** for existing users: the update removes the automatic internet access of the old version. Unless their Pebble app is set to never ask, users must allow both domains once.
 
 - While the user has not answered, the watch shows a small hint: "Allow internet in the Pebble app". After the user allows both domains, a due painting loads right away.

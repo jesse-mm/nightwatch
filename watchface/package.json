@@ -26,6 +26,12 @@
         "parameters": { "domains": ["nightwatch.linthor.st"] },
         "reason": "To load the painting list and the settings page",
         "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["static.cloudflareinsights.com"] },
+        "reason": "To collect user metrics on the settings page",
+        "required": false
       }
     ],
     "messageKeys": [

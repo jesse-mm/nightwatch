@@ -47,17 +47,27 @@ See proposal.md for the motivation. These facts shape the approach. They come fr
     "parameters": { "domains": ["nightwatch.linthor.st"] },
     "reason": "To load the painting list and the settings page",
     "required": true
+  },
+  {
+    "name": "Internet",
+    "parameters": { "domains": ["static.cloudflareinsights.com"] },
+    "reason": "To collect user metrics on the settings page",
+    "required": false
   }
 ]
 ```
 
-A reason covers the whole entry, so two uses need two entries. Both are required, because the app cannot get a new painting without either one.
+A reason covers the whole entry, so each use needs its own entry. The first two are required, because the app cannot get a new painting without either one.
+
+The third one is optional. Cloudflare adds its Web Analytics script to the live page, and the app works without it. The script sends its data to `nightwatch.linthor.st` itself, so it needs no fourth domain.
 
 We do not set `manifestVersion`. Version 2 is the default.
 
 Alternatives considered:
 
-- One entry with both domains: the user sees one vague reason.
+- One entry with all domains: the user sees one vague reason.
+- Turn Web Analytics off: users get one question less, but we lose the user metrics.
+- Leave the metrics domain undeclared: the Pebble app still asks about it, but without a reason.
 - The parent domains `micr.io` and `linthor.st`: they give more access than the app needs.
 - `Internet` without domains: it asks for access to every website.
 - The output of `pebble convert-manifest`: it misses `iiif.micr.io`, which is only in the catalog data. It also adds `github.com` from a code comment.
@@ -101,7 +111,7 @@ Alternatives considered:
 
 ### D5. A test and a release check guard the domains
 
-A test reads `watchface/package.json`. It makes sure that the declared domains are exactly the hosts of `SETTINGS_URL` in `config.production.js` and of the image prefix in the generator (`IIIF_PREFIX` in `generator/src/bundle.rs`). It also makes sure that each entry has a reason and `required: true`.
+A test reads `watchface/package.json`. It makes sure that the required domains are exactly the hosts of `SETTINGS_URL` in `config.production.js` and of the image prefix in the generator (`IIIF_PREFIX` in `generator/src/bundle.rs`). It also makes sure that the metrics domain is the only optional one, and that each entry has a reason.
 
 `scripts/release.mjs` already reads `appinfo.json` from the built `.pbw`. It also makes sure that `manifestVersion` is 2 and that `usesPermissions` equals the block in `package.json`. This finds a development build and an SDK that drops the field.
 
@@ -121,7 +131,7 @@ Alternatives considered:
 
 ### D7. The phone reads the state, and the watch shows a hint
 
-A new module, `watchface/src/pkjs/permissions.js`, calls `Pebble.permissions.query` for both domains at each Hello and after a failed download. It sends `PermissionHint` 1 or 0 when the hint must change. While the hint is on, it checks again every 15 seconds.
+A new module, `watchface/src/pkjs/permissions.js`, calls `Pebble.permissions.query` for both required domains at each Hello and after a failed download. It sends `PermissionHint` 1 or 0 when the hint must change. While the hint is on, it checks again every 15 seconds.
 
 The answer `prompt` gives a hint. The answer `denied` is a choice of the user, so it gives a hint only when there is no painting at all.
 
@@ -173,5 +183,7 @@ Rollback: remove `usesPermissions`, set `"manifestVersion": 1` and turn off the 
 - 2026-12-27: The hint in the emulator, on basalt, chalk, emery and gabbro, with a simulated `Pebble.permissions`: English at the top, Dutch at the bottom, with and without a painting. After the simulated "Allow", the hint went away and the painting loaded. The emulator has no `Pebble.permissions`, so a normal build shows no hint there.
 
 - 2026-12-29: A dev build on a real phone loaded the catalog and the settings page from the computer on the local network. The build also contained `live-settings-sync`. The server log shows both requests, and the user reported that the test works. Setup: Android 17, Pebble app 2.2.0.5, Pebble Time 2.
+
+- 2026-12-29: The first store build on a real phone (Android 17, Pebble app 2.2.0.5) asked for access to `static.cloudflareinsights.com`, as optional and without a reason. The live page contains the Web Analytics script of Cloudflare, which is not in the repository. The [permission guide](https://developer.repebble.com/guides/plugins/preview/) confirms that the app also asks about undeclared domains when they are first used. We declared the domain as optional, with a reason (D1).
 
 ## Rollout log

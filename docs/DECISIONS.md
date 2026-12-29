@@ -184,7 +184,7 @@ one. There is one more message key (`QueueEvery`). `ArtQueue` grows from 40 B
 to 52 B. The watch stores one more bitmap (45,600 B on emery, 67,600 B on
 gabbro) and writes it once per period, when a painting sent ahead is hung.
 
-## DEC-011: The app declares its two internet domains
+## DEC-011: The app declares its internet domains
 
 - Date: 2026-12-27
 - Status: Accepted
@@ -197,7 +197,9 @@ automatic access, but Pebble deprecated it.
 
 Decision: Store builds are version 2 and declare `iiif.micr.io` and the host of
 the settings page, each with its own reason. Development builds stay version 1,
-because a settings page on the local network cannot be declared. A test and the
+because a settings page on the local network cannot be declared. One more domain,
+`static.cloudflareinsights.com`, is optional: it serves the script for the user
+metrics, which Cloudflare adds to the live settings page. A test and the
 release script check the declaration. While the user has not answered, the watch
 shows a small hint together with the time.
 

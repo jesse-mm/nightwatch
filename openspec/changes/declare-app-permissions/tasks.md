@@ -8,6 +8,7 @@
 - [x] 1.4 Check `manifestVersion` and `usesPermissions` of the built `.pbw` in `scripts/release.mjs` (D5). Verify the check against one production and one dev `.pbw`, without making a release.
 - [x] 1.5 Update `docs/DEPLOY.md`: SDK 4.44 or later for store builds, the declared domain for your own copy, the version of dev builds, and how to test the permission flow. Verify that the documented commands run as written.
 - [x] 1.6 Describe the permissions and the blocked state in `docs/ARCHITECTURE.md`. Add DEC-011 to `docs/DECISIONS.md`, with the limit that a new image host needs a new app. Verify both texts against the spec.
+- [x] 1.7 Declare `static.cloudflareinsights.com` as optional, with a reason (D1), and update the test and the docs. Verify that `appinfo.json` of a store build contains the entry and that the release check accepts it.
 
 ## 2. Links on the settings page
 
@@ -24,6 +25,7 @@
 - [ ] 3.6 On the same phone, deny `nightwatch.linthor.st` and open the settings page. Record in Findings what the user sees. Then allow it, and verify that every external link opens in the browser and that unsaved changes stay on the page.
 - [x] 3.7 Install a dev build on the same phone and verify that the settings page loads from the computer on the local network.
 - [x] 3.8 Write the note about the two permissions in `RELEASE_NOTES.md` (not in git) for the next release. Verify that it names both domains and tells existing users to allow them.
+- [ ] 3.9 On the same phone, verify that the question for the user metrics shows its reason, and that the settings page and Save work after "Deny".
 
 ## 4. Hint on the watch
 
