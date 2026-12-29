@@ -15,7 +15,11 @@
   </div>
 
   <header class="wall" id="wall">
-    <p class="wall-kicker" data-i18n="preview.kicker">Watch preview</p>
+    <!-- The live status takes the place of the title, so nothing moves. -->
+    <div class="wall-kicker">
+      <p data-i18n="preview.kicker">Watch preview</p>
+      <p class="live-status" id="live-status" role="status"></p>
+    </div>
     <figure class="frame" id="frame">
       <div class="screen" id="screen">
         <canvas id="art" role="img" aria-label="" hidden></canvas>
@@ -69,6 +73,8 @@
     </div>
     <div class="mini-side">
       <p class="mini-title" id="mini-title"></p>
+      <!-- The same status as #live-status, which screen readers get. -->
+      <p class="live-status" id="mini-live" aria-hidden="true"></p>
       <p class="mini-actions">
         <button type="button" class="text-button icon-button" id="mini-keep" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
@@ -292,9 +298,12 @@
     <section class="group block" aria-labelledby="g-utilities">
       <h2 id="g-utilities" data-i18n="utilities.title">Utilities</h2>
       <div class="row">
-        <span class="row-text"><span data-i18n="tour.restartTitle">Tour</span>
-          <small data-i18n="tour.restartHelp">A short walk past the main settings.</small></span>
+        <span class="row-text" data-i18n="tour.restartTitle">Tour</span>
         <button type="button" class="text-button" id="tour-start" data-i18n="tour.restart">Show the tour</button>
+      </div>
+      <div class="row">
+        <span class="row-text" data-i18n="changelog.title">What’s new</span>
+        <a class="text-button" id="changelog-link" href="https://github.com/jesse-mm/nightwatch/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i18n="changelog.link">View the changelog</a>
       </div>
       <details class="advanced nested">
         <summary data-i18n="backup.title">Backup</summary>
@@ -363,7 +372,8 @@
     <p class="viewer-hint" id="viewer-hint" data-i18n="viewer.hint">Pinch or scroll to zoom, drag to move. The map in the corner shows where you are.</p>
   </dialog>
 
-  <div class="savebar">
+  <div class="savebar" id="savebar">
+    <button type="button" class="cancel" id="cancel" data-i18n="cancel.button">Cancel</button>
     <button type="button" class="save" id="save" data-i18n="save.button">Save to watch</button>
   </div>
 
@@ -371,8 +381,10 @@
   <script src="render.js"></script>
   <script src="looks.js"></script>
   <script src="catalog.js"></script>
+  <script src="live.js"></script>
   <!-- ICU MessageFormat for the translations (FormatJS intl-messageformat 11.2.0, BSD-3-Clause). -->
   <script src="vendor/intl-messageformat-11.2.0.iife.js"></script>
+  <script src="links.js"></script>
   <script src="i18n.js"></script>
 </body>
 </html>

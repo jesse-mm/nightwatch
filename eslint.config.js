@@ -85,6 +85,12 @@ export default defineConfig([
     },
   },
 
+  // Also loaded by its test, as CommonJS.
+  {
+    files: ['site/links.js'],
+    languageOptions: { globals: { module: 'readonly' } },
+  },
+
   // Node tests (npm test).
   {
     files: ['watchface/test/**/*.js'],

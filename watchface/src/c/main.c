@@ -2,9 +2,9 @@
  * NightWatch — art first, time second.
  *
  * The phone (src/pkjs) fetches a painting already converted to this watch's
- * exact bitmap layout and streams it over AppMessage. We copy the bytes straight
- * into a GBitmap: no PNG decoding, so peak memory is one bitmap. Rows appear as
- * they arrive, like a canvas being unrolled.
+ * exact bitmap layout and streams it over AppMessage, packed (unpack.c). We put
+ * the pixels straight into a GBitmap: no PNG decoding, so peak memory is one
+ * bitmap. They come in a shuffled order, so the painting dissolves in.
  *
  * Gestures (watchfaces get no buttons, so we use the accelerometer "tap"):
  *   flick wrist → show the time for a minute (when "hide until flick" is on)
@@ -12,6 +12,7 @@
  * does the backlight turning on (Pebble Time 2 and Round 2).
  */
 #include <pebble.h>
+#include "unpack.h"
 
 #define SETTINGS_KEY 1
 /* The last painting, kept on the watch so it shows instantly on the next
@@ -110,6 +111,8 @@ static uint16_t s_stride;
 
 static uint32_t s_expected;     /* bytes in the current transfer, 0 = none */
 static uint32_t s_received;     /* highest byte written so far */
+static bool s_packed;           /* the transfer is packed, with this code */
+static PackCode s_code;
 static bool s_art_ready;        /* a complete painting has been received */
 static uint32_t s_art_id;       /* phone's id of the painting shown; 0 = none/partial */
 static uint32_t s_pending_id;   /* id of the painting being received */
@@ -147,6 +150,8 @@ typedef struct {
   uint8_t every;                /* QueueEvery */
   uint32_t size;
   uint32_t next;                /* next byte expected (chunks come in order) */
+  bool packed;                  /* the chunks are packed, with this code */
+  PackCode code;
 } IncomingArt;
 
 static IncomingArt s_incoming = { .slot = -1 };
@@ -166,6 +171,7 @@ static GFont s_date_font;
 static char s_time_text[12];
 static char s_ampm_text[4];
 static char s_date_text[8];
+static bool s_permission_hint;  /* the user still has to allow internet access */
 
 /* ---------------------------------------------------------------- settings */
 
@@ -204,6 +210,11 @@ static void load_fonts(void) {
 
 static bool any_text_enabled(void) {
   return s_settings.show_time || s_settings.show_date;
+}
+
+/* The hint comes and goes with the time. */
+static bool anything_to_show(void) {
+  return any_text_enabled() || s_permission_hint;
 }
 
 /* -------------------------------------------------------------------- time */
@@ -257,6 +268,9 @@ static void send_hello(int32_t reason) {
   if (app_message_outbox_begin(&it) != APP_MSG_OK) {
     return;
   }
+  if (reason == 1) {
+    s_permission_hint = false;  /* the phone answers with the current state */
+  }
   dict_write_int32(it, MESSAGE_KEY_Hello, reason);
   dict_write_int32(it, MESSAGE_KEY_ScreenW, s_screen.w);
   dict_write_int32(it, MESSAGE_KEY_ScreenH, s_screen.h);
@@ -270,6 +284,8 @@ static void send_hello(int32_t reason) {
   dict_write_int32(it, MESSAGE_KEY_ArtId, (int32_t)s_art_id);
   /* Room for paintings sent ahead, and the ones we have (next due first). */
   dict_write_int32(it, MESSAGE_KEY_QueueCap, s_queue_cap);
+  /* We can unpack paintings (unpack.c). */
+  dict_write_int32(it, MESSAGE_KEY_Packing, 1);
   write_queue_ids(it);
   app_message_outbox_send();
 }
@@ -315,6 +331,7 @@ static void outbox_failed(DictionaryIterator *it, AppMessageResult reason, void 
 }
 
 static void apply_tap_subscription(void);
+static void reveal(void);
 
 /* The order the painting's bytes arrive in: a fixed shuffle of 0..n-1, so a
  * new painting dissolves in pixel by pixel. Byte k of the transfer belongs at
@@ -349,6 +366,24 @@ static uint32_t scatter(uint32_t k, uint32_t n) {
   return x;
 }
 
+/* Read the code of a packed transfer that begins; false if it isn't packed. */
+static bool read_code(DictionaryIterator *iter, PackCode *code) {
+  Tuple *t = dict_find(iter, MESSAGE_KEY_PackCodes);
+  return t && pack_code_read(code, t->value->data, t->length);
+}
+
+/* The pixels in a packed message for `total` pixels, 0 if it is damaged. */
+static uint32_t packed_count(DictionaryIterator *iter, const Tuple *t, const PackCode *code,
+                             uint32_t offset, uint32_t total) {
+  Tuple *c = dict_find(iter, MESSAGE_KEY_PackCount);
+  uint32_t count = c ? c->value->uint32 : 0;
+  if (offset > total || count > total - offset || !pack_check(code, t->value->data, t->length, count)) {
+    APP_LOG(APP_LOG_LEVEL_WARNING, "damaged pixels at %lu", (unsigned long)offset);
+    return 0;
+  }
+  return count;
+}
+
 static void handle_image(DictionaryIterator *iter) {
   Tuple *t;
   uint32_t total = (uint32_t)s_stride * s_screen.h;
@@ -356,6 +391,7 @@ static void handle_image(DictionaryIterator *iter) {
   if ((t = dict_find(iter, MESSAGE_KEY_ImgBegin))) {
     s_expected = (t->value->uint32 == total) ? total : 0;
     s_received = 0;
+    s_packed = read_code(iter, &s_code);
     scatter_begin(total);
     Tuple *id = dict_find(iter, MESSAGE_KEY_ArtId);
     s_pending_id = id ? id->value->uint32 : 0;
@@ -378,6 +414,23 @@ static void handle_image(DictionaryIterator *iter) {
       }
       if (offset + len > s_received) {
         s_received = offset + len;
+      }
+      layer_mark_dirty(s_art_layer);
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_ImgPacked)) && s_expected && s_packed && s_art) {
+    Tuple *o = dict_find(iter, MESSAGE_KEY_ImgOffset);
+    uint32_t offset = o ? o->value->uint32 : s_received;
+    /* After a gap the painting can't become complete, so don't count it. */
+    uint32_t count = offset <= s_received ? packed_count(iter, t, &s_code, offset, s_expected) : 0;
+    if (count) {
+      uint8_t *dst = gbitmap_get_data(s_art);
+      PackReader reader = { .data = t->value->data, .size = t->length };
+      for (uint32_t i = 0; i < count; i++) {
+        dst[scatter(offset + i, s_expected)] = pack_next(&s_code, &reader);
+      }
+      if (offset + count > s_received) {
+        s_received = offset + count;
       }
       layer_mark_dirty(s_art_layer);
     }
@@ -441,6 +494,13 @@ static void inbox_received(DictionaryIterator *iter, void *ctx) {
     layer_mark_dirty(s_text_layer);
   }
 
+  if (read_int(iter, MESSAGE_KEY_PermissionHint, &v)) {
+    s_permission_hint = v;
+    apply_tap_subscription();
+    reveal();
+    layer_mark_dirty(s_text_layer);
+  }
+
   handle_image(iter);
   handle_queue(iter);
 }
@@ -481,7 +541,7 @@ static uint32_t reveal_ms(void) {
 
 /* Show the time for the chosen minutes (when "hide until flick" is on). */
 static void reveal(void) {
-  if (!s_settings.hide_until_shake || !any_text_enabled()) {
+  if (!s_settings.hide_until_shake || !anything_to_show()) {
     return;
   }
   s_revealed = true;
@@ -513,7 +573,7 @@ static void backlight_handler(bool on) {
 /* Only listen to the accelerometer and backlight when a setting needs it
  * (battery). */
 static void apply_tap_subscription(void) {
-  bool want = any_text_enabled() && s_settings.hide_until_shake;
+  bool want = anything_to_show() && s_settings.hide_until_shake;
   if (want && !s_tap_subscribed) {
     accel_tap_service_subscribe(tap_handler);
 #ifdef HAS_BACKLIGHT_SERVICE
@@ -606,8 +666,39 @@ static GSize measure(const char *text, GFont font, int16_t max_w) {
                                                GTextOverflowModeFill, GTextAlignmentLeft);
 }
 
+/* A small box at the edge away from the time: the Pebble app is waiting for the
+ * user to allow internet access, and no new paintings arrive until then. */
+static void draw_permission_hint(GContext *ctx, GRect area, bool fading) {
+  bool dutch = strncmp(i18n_get_system_locale(), "nl", 2) == 0;
+  const char *text = dutch ? "Sta internet toe in de Pebble-app"
+                           : "Allow internet in the Pebble app";
+  bool large = area.size.w >= 200;
+  GFont font = fonts_get_system_font(large ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD);
+  int16_t inset = large ? 5 : 4;  /* empty space above the letters */
+
+  int16_t margin = MARGIN + s_settings.text_inset + BOX_PAD;
+  int16_t edge = margin + PBL_IF_ROUND_ELSE(8, 0);
+  int16_t max_w = PBL_IF_ROUND_ELSE(area.size.w * 3 / 5, area.size.w - 2 * margin);
+  GSize size = measure(text, font, max_w);
+  int16_t h = size.h - inset;
+  bool at_bottom = s_settings.text_pos / 3 == RowTop;
+  int16_t top = at_bottom ? area.origin.y + area.size.h - edge - h : area.origin.y + edge;
+  int16_t left = area.origin.x + (area.size.w - size.w) / 2;
+
+  GRect box = GRect(left - BOX_PAD, top - BOX_PAD, size.w + 2 * BOX_PAD, h + 2 * BOX_PAD);
+  graphics_context_set_fill_color(ctx, GColorBlack);
+  graphics_fill_rect(ctx, box, 3, GCornersAll);
+  /* As wide as when measured, so the lines break in the same places. */
+  draw_text(ctx, text, font,
+            GRect(area.origin.x + (area.size.w - max_w) / 2, top - inset, max_w, size.h),
+            GTextAlignmentCenter, true);
+  if (fading) {
+    fade_rect(ctx, box, s_fade_level);
+  }
+}
+
 static void text_update(Layer *layer, GContext *ctx) {
-  if (!any_text_enabled()) {
+  if (!anything_to_show()) {
     return;
   }
   /* Until the first painting arrives, always show the time so the face is
@@ -622,6 +713,15 @@ static void text_update(Layer *layer, GContext *ctx) {
 #else
   GRect area = layer_get_bounds(layer);
 #endif
+
+  bool fading = hiding && s_fade_level < FADE_STEPS && s_art;
+  /* No room for both while the timeline peek covers part of the screen. */
+  if (s_permission_hint && area.size.h == s_screen.h) {
+    draw_permission_hint(ctx, area, fading);
+  }
+  if (!any_text_enabled()) {
+    return;
+  }
 
   const TextSize *size = text_size();
   bool show_time = s_settings.show_time;
@@ -686,7 +786,7 @@ static void text_update(Layer *layer, GContext *ctx) {
     }
   }
 
-  if (hiding && s_fade_level < FADE_STEPS && s_art) {
+  if (fading) {
     /* The box, or the text with its outline and some slack for glyph edges. */
     int16_t pad = BOX_PAD + 2;
     fade_rect(ctx, GRect(left - pad, top - pad, block_w + 2 * pad, block_h + 2 * pad),
@@ -1002,6 +1102,24 @@ static void queue_insert(uint32_t id, int32_t from, uint8_t slot, bool again) {
   queue_save();
 }
 
+/* Unpack a message of the painting being received into its storage slot. */
+static bool store_packed(const Tuple *t, uint32_t offset, uint32_t count) {
+  uint8_t piece[PERSIST_DATA_MAX_LENGTH];
+  PackReader reader = { .data = t->value->data, .size = t->length };
+  uint32_t key = slot_key(s_incoming.slot) + offset / PERSIST_DATA_MAX_LENGTH;
+  for (uint32_t done = 0; done < count; key++) {
+    uint32_t n = 0;
+    while (n < sizeof(piece) && done < count) {
+      piece[n++] = pack_next(&s_incoming.code, &reader);
+      done++;
+    }
+    if (persist_write_data(key, piece, n) != (int)n) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static void handle_queue(DictionaryIterator *iter) {
   Tuple *t;
   uint32_t total = art_size();
@@ -1056,6 +1174,7 @@ static void handle_queue(DictionaryIterator *iter) {
                            ? (uint8_t)every->value->int32 : EveryNone;
       s_incoming.size = total;
       s_incoming.next = 0;
+      s_incoming.packed = read_code(iter, &s_incoming.code);
     }
     if (s_incoming.slot < 0) {
       APP_LOG(APP_LOG_LEVEL_WARNING, "not queueing painting (%lu bytes, %d queued)",
@@ -1084,6 +1203,25 @@ static void handle_queue(DictionaryIterator *iter) {
         }
       }
       s_incoming.next = offset + len;
+    }
+  }
+
+  /* The same, packed: unpacked piece by piece, stored like the others. */
+  if ((t = dict_find(iter, MESSAGE_KEY_QueuePacked)) && s_incoming.slot >= 0) {
+    Tuple *o = dict_find(iter, MESSAGE_KEY_ImgOffset);
+    uint32_t offset = o ? o->value->uint32 : s_incoming.next;
+    if (offset >= s_incoming.next) {
+      uint32_t count = s_incoming.packed && offset == s_incoming.next && offset % PERSIST_DATA_MAX_LENGTH == 0
+                         ? packed_count(iter, t, &s_incoming.code, offset, s_incoming.size) : 0;
+      if (!count) {
+        APP_LOG(APP_LOG_LEVEL_WARNING, "queued painting: unexpected chunk at %lu", (unsigned long)offset);
+        s_incoming.slot = -1;
+      } else if (!store_packed(t, offset, count)) {
+        APP_LOG(APP_LOG_LEVEL_WARNING, "could not store the queued painting");
+        s_incoming.slot = -1;
+      } else {
+        s_incoming.next = offset + count;
+      }
     }
   }
 

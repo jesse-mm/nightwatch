@@ -47,6 +47,19 @@ exists (it's not in git, see "Testing locally") and `config.production.js`
 otherwise; `NIGHTWATCH_ENV=dev` or `production` forces one. The build writes
 `config.js` to load the chosen file, so don't edit that one.
 
+**Permissions.** The Pebble app lets the watchface and its settings page reach
+only the domains declared in `usesPermissions` in `watchface/package.json`:
+`iiif.micr.io` (the paintings) and `nightwatch.linthor.st` (the catalog and the
+settings page). If you host your own copy, change the second one to the domain
+of your `SETTINGS_URL`; `npm test` compares them. A third one is optional:
+`static.cloudflareinsights.com`, for the user metrics. Cloudflare adds that
+script (Web Analytics) to the live page; it isn't in `site/`. If your copy
+doesn't use Web Analytics, remove the entry and its test. Build for the store with SDK
+4.44 or later: older SDKs don't mark the app as `manifestVersion` 2. A dev build
+has the old permission model (`manifestVersion` 1), because a page on your
+local network can't be declared. See
+[ARCHITECTURE.md](ARCHITECTURE.md#permissions).
+
 The catalog isn't part of the app, so a new catalog needs no new `.pbw`.
 
 **Before uploading to the store**, build with `npm run build:watch`, never a
@@ -72,7 +85,8 @@ From a clean `main`, `npm run release` makes a release in one go
    performance; docs and chores are left out) and sets `version` in
    `watchface/package.json`.
 3. Runs `npm run build:site` (needs `catalog/web`, see step 1) and
-   `npm run build:watch`, and checks the `.pbw` carries the new version.
+   `npm run build:watch`, and checks the `.pbw` carries the new version and the
+   declared permissions.
 4. Commits `chore(release): x.y.z`, tags `vx.y.z`, pushes, and creates the
    GitHub release with two files: `nightwatch-x.y.z.pbw` (upload it to the
    store) and `nightwatch-site-x.y.z.zip` (`dist/`, the settings page with the
@@ -101,7 +115,7 @@ than updating NightWatch? Give it its own `uuid` (and `displayName`) in
 ## 4. Host the settings page
 
 `site/` is plain static files: `index.html`, `app.js`, `style.css`,
-`render.js`, `looks.js`, `settings.js`, `catalog.js` and the generated
+`render.js`, `looks.js`, `settings.js`, `catalog.js`, `links.js` and the generated
 `catalog/` folder. Publish the built copy:
 
 ```sh
@@ -161,12 +175,23 @@ Copy `watchface/src/pkjs/config.production.js` to `config.dev.js` next to it
 (not in git), set `SETTINGS_URL` to `http://<your-mac>:8090` there, then
 `pebble build` and install. That's all a real phone needs.
 
+To test the permission questions, install a store build (`npm run build:watch`)
+on a real phone: a dev build doesn't ask, and the emulator only logs a warning
+for an undeclared domain. To see what users of an older version get, install
+1.2.0 first and then the new build.
+
 The emulator's PebbleKit JS can't download binary data, so it can't fetch the
 PNG crops itself. `scripts/emulator-images.mjs` fetches them from the IIIF
 server and hands them over as base64 text; add
 `DEV_BASE64_URL: 'http://<your-mac>:8092/base64?url='` to `config.dev.js`.
 With `DEV_GONE=<iiif id>` it answers 404 for that image, to try what happens
 when the Rijksmuseum drops a pinned painting.
+
+**Live changes in the emulator.** The emulator gives the message channel only to
+`data:` pages, not to hosted pages. Add `EMULATOR_LIVE: true` to
+`config.dev.js`, and the phone side opens a small `data:` page that loads the
+settings page from `SETTINGS_URL`. `npm run site` allows this (`-C`, CORS). A
+real phone does not need the flag.
 
 **Debug pane.** With `DEBUG: true` in `config.dev.js`, the app opens the
 settings page with `?debug=true` (you can also add it by hand in a browser).

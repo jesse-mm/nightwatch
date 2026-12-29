@@ -14,12 +14,34 @@
     "targetPlatforms": ["basalt", "chalk", "emery", "gabbro"],
     "watchapp": { "watchface": true },
     "capabilities": ["configurable"],
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["iiif.micr.io"] },
+        "reason": "To download the paintings",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["nightwatch.linthor.st"] },
+        "reason": "To load the painting list and the settings page",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["static.cloudflareinsights.com"] },
+        "reason": "To collect user metrics on the settings page",
+        "required": false
+      }
+    ],
     "messageKeys": [
       "Hello", "PhoneReady",
       "ScreenW", "ScreenH", "RowStride", "IsRound", "ChunkSize", "Is24h",
       "ShowTime", "ClockMode", "HideAmPm", "ShowDate", "DateFormat", "DateSep", "HideUntilShake", "RevealMinutes", "BoxMode", "TextPos", "TimeSize", "TextInset",
       "ImgBegin", "ImgOffset", "ImgChunk", "ImgEnd", "ArtId",
-      "QueueCap", "QueueIds", "QueueKeep", "QueueBegin", "QueueFrom", "QueueChunk", "QueueEnd", "QueueShow", "QueueReport", "QueueEvery"
+      "QueueCap", "QueueIds", "QueueKeep", "QueueBegin", "QueueFrom", "QueueChunk", "QueueEnd", "QueueShow", "QueueReport", "QueueEvery",
+      "PermissionHint",
+      "Packing", "PackCodes", "PackCount", "ImgPacked", "QueuePacked"
     ],
     "resources": {
       "media": [

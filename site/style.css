@@ -167,7 +167,7 @@ a { color: inherit; text-underline-offset: 0.18em; }
 main {
   max-width: 34rem;
   margin: 0 auto;
-  padding: 0 1.25rem 7rem;
+  padding: 0 1.25rem 9rem;
 }
 
 .label {
@@ -209,6 +209,9 @@ main {
   border-radius: 6px;
   cursor: pointer;
 }
+
+a.text-button { text-align: center; text-decoration: none; }
+.row:not(.stacked) > .text-button { margin-top: 0; }
 
 .text-button[aria-pressed="true"] {
   border-color: var(--gilt);
@@ -331,12 +334,28 @@ main {
   -webkit-backdrop-filter: blur(8px);
   border-top: 1px solid var(--line);
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 0.6rem;
 }
 
+/* What the watch shows, above the buttons (live changes only). */
+.cancel {
+  flex: 1 1 0;
+  max-width: 11rem;
+  padding: 0.9rem 0.5rem;
+  font: 600 var(--step-0) var(--sans);
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.savebar button:disabled { opacity: 0.6; cursor: default; }
+
 .save {
-  width: 100%;
-  max-width: 34rem;
+  flex: 2 1 0;
+  max-width: 22.4rem;
   padding: 0.9rem;
   font: 600 var(--step-0) var(--sans);
   color: var(--paper);
@@ -701,9 +720,35 @@ label, button, input, summary, a { -webkit-tap-highlight-color: transparent; }
   color: #d5dcd8;
   font-size: var(--step--1);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  text-align: center;
+  display: grid;
 }
+/* Title and live status share one place; the status wins once it has text. */
+.wall-kicker > * { grid-area: 1 / 1; margin: 0; }
+.wall-kicker > :first-child { letter-spacing: 0.08em; text-transform: uppercase; }
+.wall-kicker:has(.live-status:not(:empty)) > :first-child { visibility: hidden; }
+
+/* ---------------- live status: does the watch show the changes? ---------------- */
+
+.live-status { color: #eef0ec; font: 600 var(--step--1)/1.3 var(--sans); }
+.live-status:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.5em;
+  border-radius: 50%;
+  background: #7fc8a0;
+}
+.live-status[data-state="sending"]::before { background: #e5b95c; animation: live-pulse 1s ease-in-out infinite alternate; }
+.live-status[data-state="unreachable"]::before,
+.live-status[data-state="failed"]::before { background: #f08a7a; }
+@keyframes live-pulse { to { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .live-status::before { animation: none !important; }
+}
+.mini .live-status { margin: 0; }
+.mini .live-status:empty { display: none; }
 
 /* ---------------- painting details on the dark wall ---------------- */
 
