@@ -156,8 +156,8 @@
   "tour.rotation.body": "Hoe vaak er een nieuw schilderij komt, en uit welke collectie. Zoek een schilderij om het vast te zetten op je horloge.",
   "tour.datetime.title": "Datum en tijd",
   "tour.datetime.body": "Wat er over het schilderij staat, waar en hoe groot. Automatisch verbergen houdt het schilderij vrij tot je je pols draait.",
-  "tour.save.title": "Opslaan op horloge",
-  "tour.save.body": "Er verandert niets op je horloge tot je opslaat. Veel plezier met de collectie!",
+  "tour.save.title": "Opslaan of annuleren",
+  "tour.save.body": "Er verandert niets op je horloge tot je opslaat. Annuleren sluit deze pagina zonder wijzigingen. Veel plezier met de collectie!",
   "utilities.title": "Hulpmiddelen",
   "backup.title": "Back-up",
   "backup.copyTitle": "Maak een back-up",
@@ -188,5 +188,15 @@
   "viewer.loading": "Laden…",
   "viewer.failed": "De viewer kon niet worden geopend ({error}).",
   "viewer.loadError": "de viewer kon niet worden geladen",
-  "save.button": "Opslaan op horloge"
+  "save.button": "Opslaan op horloge",
+  "status.chosenLive": "Je horloge toont dit schilderij. Sla op om het te houden.",
+  "pin.doneLive": "“{title}” is vastgezet. Sla op om het zo te houden.",
+  "tour.save.bodyLive": "Je horloge toont elke wijziging meteen. Opslaan bewaart ze; Annuleren zet alles terug zoals het was. Veel plezier met de collectie!",
+  "cancel.button": "Annuleren",
+  "save.live": "Opslaan",
+  "live.ready": "Je horloge toont je wijzigingen meteen.",
+  "live.sending": "Bezig met versturen naar je horloge…",
+  "live.shown": "Staat op je horloge. Sla op om het te houden.",
+  "live.unreachable": "Je horloge is nu niet bereikbaar.",
+  "live.failed": "Dit schilderij kon niet voor je horloge worden geladen."
 }

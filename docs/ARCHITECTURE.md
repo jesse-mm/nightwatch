@@ -156,6 +156,50 @@ changed, so the midnight Hello does nothing on most days for weekly/monthly.
   it's unpinned. The settings page hands the phone the pinned painting's row,
   so the phone needs no catalog file for it.
 
+### Live changes from the settings page (`live.js`, `draft.js`)
+
+While the settings page is open, the watch shows each change. The change is a
+draft until the user taps Save. The page sends drafts through the message
+channel that the Pebble phone app gives to settings pages, so this needs no
+server. If the phone app or the watchface has no channel, the watch changes
+only on Save.
+
+```
+page (live.js)  -- Pebble.sendMessage('pkjs', draft) -->  phone (draft.js, index.js)  -->  watch
+                <----- Pebble.sendConfigMessage(status) --
+```
+
+| Page message | Content | Reply |
+|---|---|---|
+| `hello` | `protocol: 1`, `session` | `{ok, protocol: 1}` |
+| `draft` | `session`, `seq`, `version`, `settings` (all), `artKey`, `rows` | `{ok}` |
+| `alive` (every 5 s) | `session`, `seq` | `{ok, needDraft}` |
+| `cancel` | `session` | `{ok}` |
+
+The phone pushes `{type: 'status', session, seq, state}`. The state is
+`sending`, `shown`, `unreachable` or `failed`.
+
+- **Waiting.** The page sends a draft after the last change: 150 ms for time
+  and date settings, 500 ms for a look, 1 s for another painting. It sends
+  nothing while the user drags the painting.
+- **Draft.** The draft is only in the memory of the phone code. `localStorage`
+  does not change. The last three crops stay in memory, so a new color, Undo and
+  Save need no download. One download runs at a time, and the phone never sends
+  an outdated crop.
+- **Paintings sent ahead** and the rotation wait while a draft is active. A draft
+  always goes to the watch as a bitmap, never as `QueueShow`, so the stored
+  paintings stay as they are.
+- **Save** uses `webviewclosed` with the complete result, as before.
+- **Cancel** puts the saved settings and painting back without a download. The
+  same happens after 20 seconds without a message, for example after the back
+  arrow. If the page comes back, the phone asks for the draft again (`needDraft`).
+- **Watch away.** If a message fails five times, the page shows
+  `unreachable`, and the phone tries again with the next `alive`. Without an open
+  page, the phone asks for a new Hello after 30 seconds, and then less often.
+
+It uses no extra memory on the watch and no new AppMessage keys. Each look or
+painting change sends one bitmap (24 KB on basalt, 68 KB on gabbro).
+
 ### Settings and looks on the phone (`settings.js`, `looks.js`)
 
 The phone keeps two things in `localStorage`, both versioned JSON described by
