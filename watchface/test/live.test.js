@@ -157,6 +157,23 @@ describe('live changes on the page', () => {
     assert.equal(page.statuses.at(-1), 'unreachable');
   });
 
+  test('status: nothing without changes, syncing from the moment of a change', async () => {
+    const page = await open();
+    await tick(5000);
+    assert.deepEqual(page.statuses, []);
+    page.set({ frame: 'gold' });
+    assert.deepEqual(page.statuses, ['sending']);
+    page.set({ frame: 'wood' }); // back as it was before anything was sent
+    assert.deepEqual(page.statuses, ['sending', '']);
+    page.set({ frame: 'gold' });
+    await tick(500);
+    page.push({ seq: 1, state: 'shown' });
+    page.set({ frame: 'none' });
+    page.push({ seq: 1, state: 'sending' }); // about the earlier change
+    page.push({ seq: 1, state: 'shown' });
+    assert.deepEqual(page.statuses.slice(2), ['sending', 'shown', 'sending']);
+  });
+
   test('Cancel tells the phone and waits one second at most', async () => {
     const page = await open();
     page.set({ frame: 'gold' });

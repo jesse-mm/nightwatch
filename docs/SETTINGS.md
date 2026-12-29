@@ -45,7 +45,8 @@ saved per painting are stored is in
 ## Live changes, Save and Cancel
 
 While the settings page is open, the watch shows each change after a short wait.
-A line above the buttons shows if the watch is up to date.
+After a change, both previews show "Syncing" and then "Synced", when the watch is up
+to date.
 
 - **Save** keeps the changes and closes the page.
 - **Cancel** closes the page, and the watch gets the saved settings and painting

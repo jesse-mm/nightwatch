@@ -15,7 +15,11 @@
   </div>
 
   <header class="wall" id="wall">
-    <p class="wall-kicker" data-i18n="preview.kicker">Watch preview</p>
+    <!-- The live status takes the place of the title, so nothing moves. -->
+    <div class="wall-kicker">
+      <p data-i18n="preview.kicker">Watch preview</p>
+      <p class="live-status" id="live-status" role="status"></p>
+    </div>
     <figure class="frame" id="frame">
       <div class="screen" id="screen">
         <canvas id="art" role="img" aria-label="" hidden></canvas>
@@ -69,6 +73,8 @@
     </div>
     <div class="mini-side">
       <p class="mini-title" id="mini-title"></p>
+      <!-- The same status as #live-status, which screen readers get. -->
+      <p class="live-status" id="mini-live" aria-hidden="true"></p>
       <p class="mini-actions">
         <button type="button" class="text-button icon-button" id="mini-keep" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
@@ -364,7 +370,6 @@
   </dialog>
 
   <div class="savebar" id="savebar">
-    <p class="live-status" id="live-status" role="status" hidden></p>
     <button type="button" class="cancel" id="cancel" data-i18n="cancel.button">Cancel</button>
     <button type="button" class="save" id="save" data-i18n="save.button">Save to watch</button>
   </div>

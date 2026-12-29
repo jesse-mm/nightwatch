@@ -194,9 +194,10 @@
   "tour.save.bodyLive": "Your watch shows every change right away. Save keeps them; Cancel puts everything back as it was. Enjoy the collection!",
   "cancel.button": "Cancel",
   "save.live": "Save",
-  "live.ready": "Your watch shows your changes as you make them.",
-  "live.sending": "Sending to your watch…",
-  "live.shown": "On your watch. Save to keep it.",
-  "live.unreachable": "Can’t reach your watch right now.",
-  "live.failed": "Couldn’t load this painting for your watch."
+  "live.preview": "Watch live preview: {state}",
+  "live.mini": "⌚ Live preview: {state}",
+  "live.sending": "Syncing",
+  "live.shown": "Synced",
+  "live.unreachable": "Not connected",
+  "live.failed": "Not loaded"
 }

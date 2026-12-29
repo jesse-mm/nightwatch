@@ -126,7 +126,7 @@ Alternatives considered:
 
 ### D10. Buttons and text
 
-The save bar has Cancel (secondary) and Save (primary), with the status line above them. Cancel is always visible, also without live mode, and asks for no confirmation. Undo stays a step back between paintings on the page.
+The save bar has Cancel (secondary) and Save (primary). The status is at the previews: it replaces the title above the large preview, and it is under the painting title in the small one. It is empty until the first change, and it shows "Syncing" from the moment of a change. Cancel is always visible, also without live mode, and asks for no confirmation. Undo stays a step back between paintings on the page.
 
 The tour and hints have a live and a non-live text. Status changes use a polite live region for screen readers, and the region reports only a changed state.
 
@@ -209,5 +209,7 @@ There is no data migration.
 - Speed of a new painting: `app_comm_set_sniff_interval` does not help. The PebbleOS source of 2026-12-26 ignores it and already uses its fastest response time for app messages. Packing can help. For eight Featured paintings on emery, deflate made the shuffled 45.6 KB bitmap 22.3 KB on average, and 12.4 KB in row order.
 
 - 2026-12-29: The user found a new painting slow on a real watch. The page now waits 500 ms instead of 1000 ms for another painting. The table above was measured with 1000 ms. Quick browsing can cause more downloads, but still only one at a time (P7).
+
+- 2026-12-29: In the real-phone test, the user did not notice that the page tells about live changes. The status line moved from the save bar to the two previews, with the words "Syncing" and "Synced".
 
 ## Rollout log

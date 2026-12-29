@@ -30,7 +30,8 @@
    * @param {object} [options.pebble] the phone app's `window.Pebble`
    * @param {function} options.snapshot the page's state: {version, settings, artKey, rows}
    * @param {function} options.onLive called once when live changes work
-   * @param {function} options.onStatus 'sending' | 'shown' | 'unreachable' | 'failed'
+   * @param {function} options.onStatus 'sending' | 'shown' | 'unreachable' | 'failed',
+   *   or '' when there is nothing to tell
    */
   function create({ pebble, snapshot, onLive, onStatus }) {
     const session = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -40,7 +41,9 @@
     let seq = 0;
     let timer = null;
     let aliveTimer = null;
-    let status = '';
+    let status = ''; // what the page shows
+    let phoneStatus = ''; // the last we know from the phone
+    let pending = false; // a change that isn't sent yet
     const take = () => {
       const { settings, ...rest } = snapshot();
       return { ...rest, settings: { ...settings } };
@@ -59,6 +62,12 @@
     }
 
     function setStatus(next) {
+      phoneStatus = next;
+      showStatus();
+    }
+
+    function showStatus() {
+      const next = pending ? 'sending' : phoneStatus;
       if (done || next === status) return;
       status = next;
       onStatus(next);
@@ -84,9 +93,14 @@
       timer = null;
       if (done || held) return;
       const next = take();
-      if (!changeKind(sent, next)) return;
+      if (!changeKind(sent, next)) {
+        pending = false;
+        showStatus();
+        return;
+      }
       sent = next;
       seq += 1;
+      pending = false;
       setStatus('sending');
       post();
     }
@@ -108,9 +122,10 @@
       if (!live || done) return;
       clearTimeout(timer);
       timer = null;
-      if (held) return;
       const kind = changeKind(sent, take());
-      if (kind) timer = setTimeout(flush, WAIT[kind]);
+      pending = Boolean(kind);
+      showStatus();
+      if (kind && !held) timer = setTimeout(flush, WAIT[kind]);
     }
 
     /** Send nothing while the reader drags the painting. */
